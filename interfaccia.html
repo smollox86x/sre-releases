@@ -608,13 +608,13 @@ function contenutoCassetto(sezione, dati){
     ctrlBox.append(el("h2", "Controllo completo Sara"));
     const ctrl = dati.controllo || {};
     if(ctrl.attiva){
-      ctrlBox.append(el("p", `🟢 Sessione attiva: livello ${ctrl.livello} · ${ctrl.minuti_restanti} minuti restanti · screenshot verifica ${ctrl.screenshot_verifica ? "sì" : "no"}${ctrl.in_corso ? " · Sara sta lavorando ora" : ""}. STOP revoca subito.`, "testo"));
+      ctrlBox.append(el("p", `🟢 Sessione attiva: livello ${ctrl.livello} · ${ctrl.minuti_restanti} minuti restanti · screenshot verifica ${ctrl.screenshot_verifica ? "sì" : "no"}${ctrl.in_corso ? " · Sara sta lavorando ora" : ""}. STOP revoca subito.${ctrl.livello === 3 ? " Mini Sara è in primo piano col fumetto in tempo reale: trascinala dove vuoi, clic su di lei per riaprire S.R.E." : ""}`, "testo"));
       const chiudiCtrl = el("button", "Chiudi sessione controllo");
       chiudiCtrl.className = "rifiuta";
       chiudiCtrl.addEventListener("click", () => esegui("/api/chiudi-sessione-controllo"));
       ctrlBox.append(chiudiCtrl);
     }else{
-      ctrlBox.append(el("p", "Spento. Attiva una sessione temporanea: Sara potrà aprire/chiudere/spostare finestre, cliccare e scrivere nelle app e lavorare sui file della cartella autorizzata. Invii, cancellazioni, installazioni e pagamenti chiedono sempre conferma separata; password, codici e UAC mai al posto tuo.", "testo"));
+      ctrlBox.append(el("p", "Spento. Attiva una sessione temporanea: Sara potrà aprire/chiudere/spostare finestre, cliccare e scrivere nelle app e lavorare sui file della cartella autorizzata. Col Livello 3 S.R.E. si riduce a icona e appare Mini Sara vera a corpo intero, sempre in primo piano, col fumetto che racconta in tempo reale cosa sta facendo. Invii, cancellazioni, installazioni e pagamenti chiedono sempre conferma separata; password, codici e UAC mai al posto tuo.", "testo"));
       const rigaCtrl = el("div", undefined, "voce-riga");
       for(const [livello, minuti, etichetta] of [[1,15,"Livello 1 · finestre · 15 min"],[2,15,"Livello 2 · + mouse/tastiera · 15 min"],[3,15,"Livello 3 completo · 15 min"],[3,60,"Livello 3 completo · 60 min"]]){
         const bottone = el("button", etichetta);
@@ -820,7 +820,7 @@ function aggiorna(dati){
     ? dati.registro[dati.registro.length - 1] : "Nessun evento registrato.";
 
 
-  // HUD 0.9.4: barra inferiore e pannelli con dati veri.
+  // HUD 0.9.5: barra inferiore e pannelli con dati veri.
   const met = dati.metriche || {};
   const impostaAnello = (idAnello, idPerc, valore) => {
     const anello = $(idAnello);

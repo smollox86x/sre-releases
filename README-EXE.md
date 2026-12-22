@@ -1,4 +1,6 @@
-# S.R.E. 0.9.4 — vera app Windows .exe onedir
+# S.R.E. 0.9.5 — vera app Windows .exe onedir
+
+0.9.5: Mini Sara vera a corpo intero (avatar Sara in chat, incorporato in base64 in mini_sara.py, niente binari GitHub). Attivando Livello 3, S.R.E. si riduce a icona e Mini Sara resta sempre in primo piano in basso a destra, trascinabile, con fumetto in tempo reale su azioni reali, approvazioni, STOP, errori e timer; clic su di lei riapre S.R.E., STOP rosso sull'overlay, scadenza/STOP nascondono Mini e riaprono S.R.E. Durante un'approvazione si sposta a sinistra per non coprire Approva/Rifiuta. Trasparenza vera dipende da WebView2/pywebview sul Vapex: ripiego senza bordi sempre in primo piano.
 
 0.9.4: interfaccia HUD uguale all anteprima approvata da Marco (barra superiore con orologio, sidebar MODULI, nucleo con S luminosa e anelli ambra/ciano, frase grande, onda a barre, pannelli inclinati compito/attivita vera, barra inferiore sempre visibile CPU/RAM/disco veri + Telefono ponte + STOP grande, parallasse e scia luminosa al mouse). Funzioni, permessi, approvazioni, Ponte, Cloudflare e updater invariati.
 

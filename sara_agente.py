@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""S.R.E. - Sara Radiance Entity, agente locale personale, versione 0.9.4.
+"""S.R.E. - Sara Radiance Entity, agente locale personale, versione 0.9.5.
 
 Interfaccia HTML/CSS/JS locale sull'immagine calda approvata da Marco,
 servita solo su 127.0.0.1 da Python standard library. I valori veri e
@@ -14,6 +14,9 @@ esempio dell'anteprima. Protezioni:
 - ogni compito richiede approvazione esplicita;
 - pulsante STOP che blocca le azioni;
 - voce push-to-talk offline Vosk italiano: microfono solo dopo clic, una frase, nessun audio salvato.
+- Mini Sara 0.9.5: col Livello 3 la finestra principale si riduce a icona e
+  l'avatar vero di Sara a corpo intero resta sempre in primo piano, col
+  fumetto che racconta in tempo reale azioni, approvazioni, STOP ed errori.
 """
 
 from __future__ import annotations
@@ -47,8 +50,10 @@ from pathlib import Path
 from typing import Callable, Iterable, Optional
 from urllib.parse import parse_qs, urlparse
 
+from mini_sara import AVATAR_MINI_SARA_BASE64, PAGINA_MINI_SARA
 
-VERSIONE = "0.9.4"
+
+VERSIONE = "0.9.5"
 NOME_APP = "S.R.E. — Sara Radiance Entity"
 FRASE_APP = "Una luce che collega, non comanda."
 MAX_ELEMENTI_CARTELLA = 500
@@ -68,6 +73,10 @@ PERCORSO_PONTE_COMPITI = "/compiti?destinatario=vapex"
 PERCORSO_PONTE_RISULTATI = "/risultati"
 RINNOVO_PROGRAMMI_SECONDI = 12 * 3600  # ripubblica programmi al massimo ogni 12 ore
 FINESTRA_APP = None  # finestra pywebview attiva, per riportarla in primo piano
+FINESTRA_MINI_SARA = None  # overlay Mini Sara sempre in primo piano (0.9.5)
+POSIZIONE_MINI_SARA = [None, None]  # x, y correnti overlay, per trascinarla
+LARGHEZZA_SCHERMO = [0]
+POSIZIONE_MINI_PRIMA_APPROVAZIONE = [None, None]
 RIAVVIO_RICHIESTO = threading.Event()  # uscita pulita, niente os._exit (errore cartella temporanea PyInstaller)
 
 
@@ -1324,6 +1333,56 @@ def descrivi_piano_controllo(azioni: list[dict]) -> str:
         righe.append(f"{i}. {a['tipo'].replace('_', ' ')}" + (f" — {dettaglio}" if dettaglio else ""))
     return "\n".join(righe)
 
+def didascalia_mini_sara(azione: dict, numero: int = 0, totale: int = 0) -> str:
+    """Fumetto Mini Sara per un'azione reale, senza contenuti sensibili.
+
+    Mai il testo scritto, mai percorsi completi: solo cosa sta facendo
+    Sara in parole semplici, con etichetta se presente e non sensibile.
+    """
+    tipo = str(azione.get("tipo", ""))
+    etichetta = str(azione.get("etichetta", "")).strip()
+    if etichetta and _testo_sensibile(etichetta):
+        etichetta = ""
+    titolo = str(azione.get("titolo", "")).strip()
+    prefisso = f"Passo {numero} di {totale}: " if numero and totale else ""
+    if tipo == "scrivi_testo":
+        return prefisso + "sto scrivendo per te, Marco."
+    if tipo == "apri_programma":
+        return prefisso + (f"sto aprendo {etichetta}." if etichetta else "sto aprendo il programma scelto.")
+    if tipo == "elenca_finestre":
+        return prefisso + "guardo quali finestre sono aperte."
+    if tipo.startswith("finestra_"):
+        verbi = {"finestra_primo_piano": "porto davanti", "finestra_minimizza": "riduco a icona",
+                 "finestra_massimizza": "ingrandisco", "finestra_ripristina": "ripristino",
+                 "finestra_sposta": "sposto", "finestra_ridimensiona": "ridimensiono",
+                 "finestra_aggancia": "sistemo", "finestra_chiudi": "chiudo"}
+        verbo = verbi.get(tipo, "sistemo")
+        return prefisso + (f"{verbo} la finestra {titolo}." if titolo else f"{verbo} la finestra.")
+    if tipo in ("mouse_clic", "mouse_doppio_clic", "mouse_clic_destro"):
+        return prefisso + (f"clicco: {etichetta}." if etichetta else "clicco qui, Marco.")
+    if tipo == "mouse_muovi":
+        return prefisso + "sposto il mouse."
+    if tipo == "mouse_trascina":
+        return prefisso + (f"trascino: {etichetta}." if etichetta else "sto trascinando.")
+    if tipo == "mouse_scorri":
+        return prefisso + "scorro la pagina."
+    if tipo == "tasto":
+        return prefisso + f"premo il tasto {azione.get('tasto', '')}."
+    if tipo == "scorciatoia":
+        return prefisso + "uso una scorciatoia da tastiera."
+    if tipo == "attesa":
+        return prefisso + "aspetto un attimo che l'app sia pronta."
+    if tipo == "screenshot_verifica":
+        return prefisso + "controllo lo schermo per verificare."
+    if tipo.startswith("file_"):
+        verbi = {"file_cerca": "cerco il file nella cartella autorizzata.",
+                 "file_apri": "apro il file scelto.", "file_copia": "copio il file.",
+                 "file_sposta": "sposto il file.", "file_rinomina": "rinomino il file.",
+                 "file_crea_cartella": "creo la cartella.", "file_cestina": "sposto nel Cestino, recuperabile."}
+        return prefisso + verbi.get(tipo, "lavoro sui file autorizzati.")
+    return prefisso + (f"sto facendo: {etichetta}." if etichetta else "sto lavorando per te, Marco.")
+
+
 class EsecutoreControlloWindows:
     """Esegue azioni validate via Win32 ctypes. STOP controllato a ogni passo."""
 
@@ -1720,6 +1779,11 @@ class ApplicazioneSRE:
         self._controllo_in_corso = False
         self._ultimo_piano_controllo: dict = {"stato": "nessuno"}
         self._esecutore_controllo = None
+        # Mini Sara 0.9.5: fumetto overlay aggiornato dalle azioni reali.
+        self._blocco_mini_sara = threading.RLock()
+        self._mini_sara = {"visibile": False, "messaggio": "Sono qui con te, Marco.",
+                           "tipo": "", "aggiornato_il": time.time()}
+        self._mini_sara_scadenza_gestita = False
         self._ascolto_attivo = False
         self._annulla_ascolto = threading.Event()
         self._richiesta_ascolto_id = 0
@@ -2006,6 +2070,43 @@ class ApplicazioneSRE:
         self._filo_tasto_globale = threading.Thread(target=ciclo, daemon=True, name="sre-tasto-globale")
         self._filo_tasto_globale.start()
 
+    def aggiorna_mini_sara(self, messaggio: str, tipo: str = "",
+                           visibile: Optional[bool] = None) -> None:
+        with self._blocco_mini_sara:
+            self._mini_sara = {
+                "visibile": self._mini_sara["visibile"] if visibile is None else bool(visibile),
+                "messaggio": str(messaggio)[:220], "tipo": str(tipo)[:30],
+                "aggiornato_il": time.time()}
+
+    def stato_mini_sara(self) -> dict:
+        """Stato per overlay; gestisce una sola volta la scadenza Livello 3."""
+        sessione = self.sessione_controllo
+        scaduta = bool(sessione and sessione["scade_il"] <= time.time())
+        if scaduta:
+            # Riusa la revoca/registro esistenti, poi nasconde Mini e riapre.
+            self.stato_sessione_controllo()
+            sessione = None
+            with self._blocco_mini_sara:
+                gia = self._mini_sara_scadenza_gestita
+                self._mini_sara_scadenza_gestita = True
+            if not gia:
+                self.aggiorna_mini_sara(
+                    "Livello 3 scaduto, Marco: permessi revocati. Riapro S.R.E.",
+                    "stop", visibile=False)
+                nascondi_mini_sara()
+                mostra_finestra_app()
+        with self._blocco_mini_sara:
+            mini = dict(self._mini_sara)
+        compito = self.controllo.compito_in_attesa
+        return {
+            "versione": VERSIONE, "visibile": mini["visibile"],
+            "messaggio": mini["messaggio"], "tipo": mini["tipo"],
+            "attiva": bool(sessione), "livello": sessione["livello"] if sessione else 0,
+            "secondi_restanti": max(0, sessione["scade_il"] - time.time()) if sessione else 0,
+            "approvazione": compito is not None,
+            "fermato": self.controllo.fermato,
+        }
+
     def stato_sessione_controllo(self) -> dict:
         sessione = self.sessione_controllo
         if sessione and sessione["scade_il"] <= time.time():
@@ -2040,6 +2141,16 @@ class ApplicazioneSRE:
                 f"Sessione controllo attivata da Marco: livello {livello}, {minuti} minuti, "
                 f"screenshot verifica {'sì' if screenshot_verifica else 'no'}. STOP revoca subito.")
             self._salva_registro()
+        if livello == 3:
+            # Idea di Marco: S.R.E. si riduce e Mini Sara vera resta
+            # sempre in primo piano col fumetto in tempo reale.
+            with self._blocco_mini_sara:
+                self._mini_sara_scadenza_gestita = False
+            self.aggiorna_mini_sara(
+                f"Livello 3 attivo per {minuti} minuti, Marco. Resto qui con te: "
+                "ti racconto tutto quello che faccio.", "", visibile=True)
+            mostra_mini_sara()
+            minimizza_finestra_app()
         return self.istantanea()
 
     def chiudi_sessione_controllo(self) -> dict:
@@ -2048,6 +2159,10 @@ class ApplicazioneSRE:
             self._stop_controllo.set()
             self.controllo.aggiungi_registro("Sessione controllo chiusa da Marco: permessi revocati.")
             self._salva_registro()
+        self.aggiorna_mini_sara("Sessione chiusa, Marco: permessi revocati.",
+                                "stop", visibile=False)
+        nascondi_mini_sara()
+        mostra_finestra_app()
         return self.istantanea()
 
     def annulla_ultima_operazione_file(self) -> dict:
@@ -2080,16 +2195,20 @@ class ApplicazioneSRE:
                         f"Controllo {numero}/{len(azioni)}: {azione['tipo'].replace('_', ' ')}"
                         + (f" — {azione['etichetta']}" if azione.get("etichetta") else ""))
                     self._salva_registro()
+                self.aggiorna_mini_sara(
+                    didascalia_mini_sara(azione, numero, len(azioni)))
                 esito = esecutore.esegui(azione)
                 esiti.append({"azione": numero, "tipo": azione["tipo"], **esito})
                 time.sleep(0.25)
             if screenshot_verifica and not any(a["tipo"] == "screenshot_verifica" for a in azioni):
+                self.aggiorna_mini_sara("Controllo lo schermo per verificare, Marco.")
                 esiti.append({"azione": len(azioni) + 1, "tipo": "screenshot_verifica",
                               **esecutore.esegui({"tipo": "screenshot_verifica"})})
             with self.blocco:
                 self._ultimo_piano_controllo = {"stato": "completato", "azioni": len(azioni)}
                 self.controllo.aggiungi_registro(f"Piano controllo completato: {len(azioni)} azioni.")
                 self._salva_registro()
+            self.aggiorna_mini_sara("Fatto, Marco! ^_^")
             if compito_remoto:
                 self._invia_risultato_remoto(compito_remoto, "completato",
                                              {"azioni_eseguite": esiti},
@@ -2101,6 +2220,10 @@ class ApplicazioneSRE:
                                                 "messaggio": str(errore)[:300]}
                 self.controllo.aggiungi_registro(f"Piano controllo {'fermato' if fermato else 'interrotto'}: {errore}")
                 self._salva_registro()
+            self.aggiorna_mini_sara(
+                "Mi sono fermata subito, Marco." if fermato else
+                "Qualcosa non è riuscito, Marco: guarda il Registro in S.R.E.",
+                "stop" if fermato else "errore")
             if compito_remoto:
                 self._invia_risultato_remoto(compito_remoto, "fermato" if fermato else "errore",
                                              {"azioni_eseguite": esiti}, str(errore)[:500])
@@ -2299,6 +2422,7 @@ class ApplicazioneSRE:
                         f"Piano Sara dentro sessione livello {sessione['livello']}: "
                         f"{titolo_piano} ({len(azioni)} azioni, nessuna sensibile).")
                     self._salva_registro()
+                    self.aggiorna_mini_sara(f"Ricevuto, Marco: {titolo_piano}. Comincio.")
                     try:
                         self._avvia_piano_controllo(azioni, compito, screenshot_verifica)
                     except RuntimeError as errore:
@@ -2348,6 +2472,10 @@ class ApplicazioneSRE:
 
     def _avvisa_approvazione(self, compito) -> None:
         """Avviso immediato + promemoria dopo 25 s se ancora in attesa."""
+        self.aggiorna_mini_sara(
+            "Marco, serve la tua approvazione: te la mostro davanti, "
+            "Mini Sara non la copre.", "approvazione")
+        sposta_mini_per_approvazione()
         def avvisa():
             try: avvisa_approvazione_in_attesa()
             except Exception: pass
@@ -2489,6 +2617,9 @@ class ApplicazioneSRE:
                 "ponte": self.stato_ponte(),
                 "screenshot": dict(self.screenshot_meta) if self.screenshot_png else None,
                 "controllo": self.stato_sessione_controllo(),
+                "mini_sara": {"visibile": self._mini_sara["visibile"],
+                              "messaggio": self._mini_sara["messaggio"],
+                              "tipo": self._mini_sara["tipo"]},
                 "tasto_globale": self.stato_tasto_globale(),
                 "aggiornamento": {**self.aggiornamento,
                                   "progresso": dict(self.progresso_aggiornamento),
@@ -2772,6 +2903,8 @@ class ApplicazioneSRE:
                 raise RuntimeError("Compito Sara scaduto: chiedile di riproporlo.")
             risultato = self.controllo.approva()
             self.controllo.aggiungi_registro(risultato)
+            self.aggiorna_mini_sara("Grazie Marco, approvato: vado avanti.")
+            ripristina_posizione_mini_sara()
             piano_controllo = bool(compito and compito.titolo.startswith("Sara chiede:") and self._controllo_in_corso)
             if compito and not piano_controllo and not (compito.id_remoto and self.screenshot_task_remoto == compito.id_remoto):
                 dati = compito.risultato_dati() if compito.risultato_dati else None
@@ -2786,6 +2919,8 @@ class ApplicazioneSRE:
             if compito:
                 self._invia_risultato_remoto(compito, "rifiutato", None, "Marco ha rifiutato localmente.")
             self._salva_registro()
+        self.aggiorna_mini_sara("Va bene Marco, non lo faccio.")
+        ripristina_posizione_mini_sara()
         return self.istantanea()
 
     def stop(self) -> dict:
@@ -2804,12 +2939,17 @@ class ApplicazioneSRE:
             if compito:
                 self._invia_risultato_remoto(compito, "fermato", None, "Marco ha premuto STOP localmente.")
             self._salva_registro()
+        self.aggiorna_mini_sara("STOP, Marco: tutto fermo e permessi revocati.",
+                                "stop", visibile=False)
+        nascondi_mini_sara()
+        mostra_finestra_app()
         return self.istantanea()
 
     def riattiva(self) -> dict:
         with self.blocco:
             self.controllo.riattiva()
             self._salva_registro()
+        self.aggiorna_mini_sara("Riattivata, Marco. Attiva Livello 3 quando vuoi vedermi qui.")
         return self.istantanea()
 
 
@@ -2860,6 +3000,14 @@ def crea_server(app: ApplicazioneSRE, token: str, coda_scelta_cartella: "queue.Q
                 self._invia(200, pagina, "text/html; charset=utf-8")
             elif percorso.path == "/sfondo-sre.jpg":
                 self._invia(200, sfondo, "image/jpeg")
+            elif percorso.path == "/mini-sara":
+                self._invia(200, PAGINA_MINI_SARA.encode("utf-8"),
+                            "text/html; charset=utf-8")
+            elif percorso.path == "/mini-sara-avatar.webp":
+                self._invia(200, base64.b64decode(AVATAR_MINI_SARA_BASE64),
+                            "image/webp")
+            elif percorso.path == "/api/mini-sara":
+                self._invia_json(200, app.stato_mini_sara())
             elif percorso.path == "/api/stato":
                 self._invia_json(200, app.istantanea())
             elif percorso.path == "/api/screenshot-anteprima":
@@ -2932,6 +3080,9 @@ def crea_server(app: ApplicazioneSRE, token: str, coda_scelta_cartella: "queue.Q
                 elif percorso.path == "/api/mostra-finestra":
                     risultato = app.istantanea()
                     mostra_finestra_app()
+                elif percorso.path == "/api/mini-sara-sposta":
+                    sposta_mini_sara(int(dati.get("dx", 0)), int(dati.get("dy", 0)))
+                    risultato = app.stato_mini_sara()
                 elif percorso.path == "/api/chiudi-istanza":
                     risultato = app.istantanea()
                     threading.Timer(0.3, chiudi_finestra_app).start()
@@ -3086,6 +3237,109 @@ def mostra_finestra_app() -> None:
             except Exception:
                 pass
     threading.Thread(target=_mostra, daemon=True).start()
+
+def minimizza_finestra_app() -> None:
+    """Riduce S.R.E. a icona quando Mini Sara prende il suo posto."""
+    finestra = FINESTRA_APP
+    if finestra is None:
+        return
+    def _minimizza() -> None:
+        try:
+            finestra.minimize()
+        except Exception:
+            pass
+    threading.Thread(target=_minimizza, daemon=True).start()
+
+def mostra_mini_sara() -> None:
+    """Mostra overlay Mini Sara e lo rimette sopra a tutto."""
+    finestra = FINESTRA_MINI_SARA
+    if finestra is None:
+        return
+    def _mostra() -> None:
+        try:
+            finestra.show()
+        except Exception:
+            pass
+        try:
+            finestra.on_top = True
+        except Exception:
+            pass
+        if sys.platform == "win32":
+            # HWND_TOPMOST esplicito: resta sopra Chrome e le altre app.
+            # Non ruba il fuoco tastiera a Marco (SWP_NOACTIVATE).
+            try:
+                import ctypes
+                hwnd = ctypes.windll.user32.FindWindowW(None, "Mini Sara")
+                if hwnd:
+                    ctypes.windll.user32.SetWindowPos(
+                        hwnd, -1, 0, 0, 0, 0,
+                        0x0001 | 0x0002 | 0x0010 | 0x0040)  # NOSIZE|NOMOVE|NOACTIVATE|SHOWWINDOW
+            except Exception:
+                pass
+    threading.Thread(target=_mostra, daemon=True).start()
+
+def nascondi_mini_sara() -> None:
+    finestra = FINESTRA_MINI_SARA
+    if finestra is None:
+        return
+    def _nascondi() -> None:
+        try:
+            finestra.hide()
+        except Exception:
+            pass
+    threading.Thread(target=_nascondi, daemon=True).start()
+
+def sposta_mini_sara(dx: int, dy: int) -> None:
+    """Trascinamento overlay: delta dal mouse, posizione ricordata."""
+    finestra = FINESTRA_MINI_SARA
+    if finestra is None:
+        return
+    dx = max(-500, min(500, int(dx))); dy = max(-500, min(500, int(dy)))
+    if POSIZIONE_MINI_SARA[0] is None:
+        try:
+            POSIZIONE_MINI_SARA[0] = int(finestra.x)
+            POSIZIONE_MINI_SARA[1] = int(finestra.y)
+        except Exception:
+            return
+    POSIZIONE_MINI_SARA[0] += dx
+    POSIZIONE_MINI_SARA[1] += dy
+    x, y = POSIZIONE_MINI_SARA
+    def _sposta() -> None:
+        try:
+            finestra.move(x, y)
+        except Exception:
+            pass
+    threading.Thread(target=_sposta, daemon=True).start()
+
+def _vai_mini_sara(x: int, y: int) -> None:
+    finestra = FINESTRA_MINI_SARA
+    if finestra is None:
+        return
+    POSIZIONE_MINI_SARA[0], POSIZIONE_MINI_SARA[1] = int(x), int(y)
+    def _sposta() -> None:
+        try:
+            finestra.move(int(x), int(y))
+        except Exception:
+            pass
+    threading.Thread(target=_sposta, daemon=True).start()
+
+def sposta_mini_per_approvazione() -> None:
+    """Mini Sara non copre mai Approva/Rifiuta: si sposta a sinistra."""
+    if FINESTRA_MINI_SARA is None or POSIZIONE_MINI_SARA[0] is None:
+        return
+    larghezza = LARGHEZZA_SCHERMO[0] or 1920
+    if POSIZIONE_MINI_SARA[0] > larghezza // 2:
+        POSIZIONE_MINI_PRIMA_APPROVAZIONE[0] = POSIZIONE_MINI_SARA[0]
+        POSIZIONE_MINI_PRIMA_APPROVAZIONE[1] = POSIZIONE_MINI_SARA[1]
+        _vai_mini_sara(16, POSIZIONE_MINI_SARA[1])
+
+def ripristina_posizione_mini_sara() -> None:
+    if POSIZIONE_MINI_PRIMA_APPROVAZIONE[0] is None:
+        return
+    x, y = POSIZIONE_MINI_PRIMA_APPROVAZIONE
+    POSIZIONE_MINI_PRIMA_APPROVAZIONE[0] = None
+    POSIZIONE_MINI_PRIMA_APPROVAZIONE[1] = None
+    _vai_mini_sara(x, y)
 
 def avvisa_approvazione_in_attesa() -> bool:
     """Suono + finestra S.R.E. in primo piano gia disegnata, taskbar lampeggiante.
@@ -3435,12 +3689,47 @@ def apri_finestra_propria(indirizzo: str) -> bool:
     except Exception:
         return False
     try:
-        global FINESTRA_APP
+        global FINESTRA_APP, FINESTRA_MINI_SARA
         FINESTRA_APP = webview.create_window(
             f"{NOME_APP} v{VERSIONE}", indirizzo,
             width=1280, height=800, min_size=(900, 560),
             background_color="#1a0f08",
         )
+        # Mini Sara 0.9.5: seconda finestra overlay, nascosta finche
+        # Marco non attiva Livello 3. Senza bordi, trasparente se
+        # WebView2 lo consente, sempre in primo piano, basso destra.
+        try:
+            schermo = webview.screens[0]
+            larghezza_schermo, altezza_schermo = int(schermo.width), int(schermo.height)
+        except Exception:
+            larghezza_schermo, altezza_schermo = 1920, 1080
+        LARGHEZZA_SCHERMO[0] = larghezza_schermo
+        mini_larghezza, mini_altezza = 330, 560
+        mini_x = max(0, larghezza_schermo - mini_larghezza - 18)
+        mini_y = max(0, altezza_schermo - mini_altezza - 58)
+        POSIZIONE_MINI_SARA[0], POSIZIONE_MINI_SARA[1] = mini_x, mini_y
+        indirizzo_mini = indirizzo.replace("/?", "/mini-sara?", 1)
+        opzioni_mini = dict(
+            width=mini_larghezza, height=mini_altezza, x=mini_x, y=mini_y,
+            frameless=True, on_top=True, hidden=True, resizable=False,
+            shadow=False, focus=False, transparent=True,
+            background_color="#00000000",
+        )
+        try:
+            FINESTRA_MINI_SARA = webview.create_window(
+                "Mini Sara", indirizzo_mini, **opzioni_mini)
+        except Exception:
+            # Pywebview/WebView2 piu vecchi: ripiega senza trasparenza
+            # vera, ma overlay senza bordi e sempre in primo piano resta.
+            opzioni_mini.pop("transparent", None)
+            opzioni_mini.pop("shadow", None)
+            opzioni_mini.pop("focus", None)
+            opzioni_mini["background_color"] = "#160d07"
+            try:
+                FINESTRA_MINI_SARA = webview.create_window(
+                    "Mini Sara", indirizzo_mini, **opzioni_mini)
+            except Exception:
+                FINESTRA_MINI_SARA = None
         icona = cartella_risorse() / "SRE.ico"
         profilo = percorso_registro().parent / "webview"
         profilo.mkdir(parents=True, exist_ok=True)
@@ -3455,6 +3744,9 @@ def main() -> int:
         pagina = _leggi_risorsa("interfaccia.html")
         if b"Sara Radiance Entity" not in pagina:
             return 2
+        if "Mini Sara" not in PAGINA_MINI_SARA or len(AVATAR_MINI_SARA_BASE64) < 10000:
+            return 3
+        base64.b64decode(AVATAR_MINI_SARA_BASE64, validate=True)
         print(f"S.R.E. {VERSIONE} prova avvio riuscita.")
         return 0
     if applica_aggiornamento_pendente_exe():

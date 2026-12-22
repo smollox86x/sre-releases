@@ -888,7 +888,7 @@ class TestSaraAgente(unittest.TestCase):
 
     def test_090_ui_ponte_api_e_versione(self):
         import sara_agente
-        self.assertEqual(sara_agente.VERSIONE, "0.9.4")
+        self.assertEqual(sara_agente.VERSIONE, "0.9.5")
         html = Path(__file__).with_name("interfaccia.html").read_text(encoding="utf-8")
         for atteso in ("Telefono ponte", 'id = "ponteUrl"', 'id = "ponteToken"',
                        "Salva ponte", "Prova ponte", "/api/imposta-ponte",
@@ -935,7 +935,7 @@ class TestSaraAgente(unittest.TestCase):
 
     def test_094_interfaccia_uguale_anteprima_approvata(self):
         import sara_agente
-        self.assertEqual(sara_agente.VERSIONE, "0.9.4")
+        self.assertEqual(sara_agente.VERSIONE, "0.9.5")
         html = Path(__file__).with_name("interfaccia.html").read_text(encoding="utf-8")
         # Layout anteprima approvata: barra alta, moduli, nucleo S, frase,
         # pannelli inclinati, barra inferiore sempre visibile con STOP.
@@ -976,8 +976,83 @@ class TestSaraAgente(unittest.TestCase):
                        "disco_libero", "disco_percento_usato"):
             self.assertIn(chiave, metriche)
         iss = Path(__file__).with_name("SRE-Setup.iss").read_text(encoding="utf-8")
-        self.assertIn('#define AppVersion "0.9.4"', iss)
+        self.assertIn('#define AppVersion "0.9.5"', iss)
 
+
+    def test_095_mini_sara_vera_fumetto_e_ciclo_livello3(self):
+        import base64
+        import sara_agente
+        from mini_sara import AVATAR_MINI_SARA_BASE64, PAGINA_MINI_SARA
+        self.assertEqual(sara_agente.VERSIONE, "0.9.5")
+        # Avatar vero incorporato testo base64: WebP trasparente, niente binari repo.
+        avatar = base64.b64decode(AVATAR_MINI_SARA_BASE64, validate=True)
+        self.assertTrue(avatar.startswith(b"RIFF") and b"WEBP" in avatar[:16])
+        self.assertGreater(len(avatar), 20000)
+        for atteso in ("Mini Sara", "fumetto", "messaggio", "btnStop", "timer",
+                       "/api/mini-sara", "/mini-sara-avatar.webp",
+                       "/api/mini-sara-sposta", "/api/mostra-finestra",
+                       "galleggia", "Sara a corpo intero"):
+            self.assertIn(atteso, PAGINA_MINI_SARA)
+        codice = Path(__file__).with_name("sara_agente.py").read_text(encoding="utf-8")
+        for atteso in ("FINESTRA_MINI_SARA", "frameless=True", "on_top=True",
+                       "transparent=True", "hidden=True", "HWND_TOPMOST",
+                       "minimizza_finestra_app()", "mostra_mini_sara()",
+                       "nascondi_mini_sara()", "sposta_mini_per_approvazione()",
+                       '"/mini-sara"', '"/api/mini-sara"'):
+            self.assertIn(atteso, codice)
+        # Didascalie reali ma mai contenuto scritto o etichette sensibili.
+        self.assertIn("sto scrivendo", sara_agente.didascalia_mini_sara(
+            {"tipo": "scrivi_testo", "testo": "segreto da non mostrare"}, 2, 5))
+        self.assertNotIn("segreto", sara_agente.didascalia_mini_sara(
+            {"tipo": "scrivi_testo", "testo": "segreto da non mostrare"}, 2, 5))
+        self.assertNotIn("password", sara_agente.didascalia_mini_sara(
+            {"tipo": "mouse_clic", "etichetta": "inserisci password"}).lower())
+        self.assertIn("Chrome", sara_agente.didascalia_mini_sara(
+            {"tipo": "finestra_primo_piano", "titolo": "Chrome"}))
+        # Ciclo Livello 3: mostra Mini + minimizza; STOP nasconde + riapre.
+        eventi = []
+        originali = {nome: getattr(sara_agente, nome) for nome in
+                     ("mostra_mini_sara", "nascondi_mini_sara",
+                      "minimizza_finestra_app", "mostra_finestra_app",
+                      "sposta_mini_per_approvazione",
+                      "ripristina_posizione_mini_sara")}
+        try:
+            for nome in originali:
+                setattr(sara_agente, nome, lambda nome=nome: eventi.append(nome))
+            with tempfile.TemporaryDirectory() as temporanea:
+                app = ApplicazioneSRE(Path(temporanea) / "collegamento.json",
+                                      lambda *a, **k: {"ok": True},
+                                      trasporto_ponte=lambda *a, **k: {"compiti": []})
+                dati = app.avvia_sessione_controllo(3, 15, True)
+                self.assertTrue(dati["mini_sara"]["visibile"])
+                self.assertIn("Livello 3 attivo", dati["mini_sara"]["messaggio"])
+                self.assertEqual(eventi[-2:], ["mostra_mini_sara", "minimizza_finestra_app"])
+                stato = app.stato_mini_sara()
+                self.assertTrue(stato["attiva"] and stato["livello"] == 3)
+                self.assertGreater(stato["secondi_restanti"], 800)
+                app._avvisa_approvazione(object())
+                self.assertEqual(app.stato_mini_sara()["tipo"], "approvazione")
+                self.assertIn("sposta_mini_per_approvazione", eventi)
+                app.stop()
+                self.assertFalse(app.stato_mini_sara()["visibile"])
+                self.assertEqual(eventi[-2:], ["nascondi_mini_sara", "mostra_finestra_app"])
+                # Scadenza: nasconde e riapre una sola volta.
+                app.riattiva(); app.avvia_sessione_controllo(3, 15, True)
+                app.sessione_controllo["scade_il"] = time.time() - 1
+                eventi.clear()
+                stato = app.stato_mini_sara()
+                self.assertFalse(stato["attiva"] or stato["visibile"])
+                self.assertIn("scaduto", stato["messaggio"])
+                self.assertEqual(eventi, ["nascondi_mini_sara", "mostra_finestra_app"])
+                app.stato_mini_sara()
+                self.assertEqual(eventi, ["nascondi_mini_sara", "mostra_finestra_app"])
+        finally:
+            for nome, funzione in originali.items():
+                setattr(sara_agente, nome, funzione)
+        html = Path(__file__).with_name("interfaccia.html").read_text(encoding="utf-8")
+        self.assertIn("Mini Sara vera a corpo intero", html)
+        iss = Path(__file__).with_name("SRE-Setup.iss").read_text(encoding="utf-8")
+        self.assertIn('#define AppVersion "0.9.5"', iss)
 
 
 if __name__ == "__main__":
