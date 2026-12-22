@@ -98,8 +98,9 @@ jobs:
             if (-not (Test-Path $f)) { throw "File onedir mancante: $f" }
           }
           if (Test-Path "dist\SRE.exe") { throw "Onefile inatteso: dist\SRE.exe" }
-          & "dist\SRE\SRE.exe" --prova-avvio
-          if ($LASTEXITCODE -ne 0) { throw "Prova avvio onedir non riuscita" }
+          $prova = Start-Process "dist\SRE\SRE.exe" -ArgumentList "--prova-avvio" -Wait -PassThru -RedirectStandardOutput prova-avvio.txt
+          Get-Content prova-avvio.txt
+          if ($prova.ExitCode -ne 0) { throw "Prova avvio onedir non riuscita: $($prova.ExitCode)" }
           Compress-Archive -Path "dist\SRE\*" -DestinationPath "SRE.zip" -Force
           Get-ChildItem "dist\SRE\SRE.exe", "SRE.zip" | Select-Object Name, Length
 
@@ -125,8 +126,9 @@ jobs:
           foreach ($f in @("SRE.exe", "_internal\interfaccia.html", "_internal\sfondo-sre.jpg")) {
             if (-not (Test-Path (Join-Path $dest $f))) { throw "Installato mancante: $f" }
           }
-          & (Join-Path $dest "SRE.exe") --prova-avvio
-          if ($LASTEXITCODE -ne 0) { throw "Prova avvio installata non riuscita" }
+          $prova = Start-Process (Join-Path $dest "SRE.exe") -ArgumentList "--prova-avvio" -Wait -PassThru -RedirectStandardOutput prova-installata.txt
+          Get-Content prova-installata.txt
+          if ($prova.ExitCode -ne 0) { throw "Prova avvio installata non riuscita: $($prova.ExitCode)" }
           Write-Host "Installazione onedir verificata in $dest"
 
       - name: Manifest aggiornamento (hash SRE-Setup.exe)
