@@ -347,6 +347,7 @@ function tabellaSistema(dati){
   return dl;
 }
 
+let bozzaComandoTesto = "";
 function contenutoCassetto(sezione, dati){
   const box = document.createElement("div");
   if(sezione === "pc"){
@@ -410,11 +411,13 @@ function contenutoCassetto(sezione, dati){
     const campo = document.createElement("input");
     campo.id = "comandoTesto";
     campo.placeholder = "Oppure scrivi: controlla il PC";
+    campo.value = bozzaComandoTesto;
+    campo.addEventListener("input", () => { bozzaComandoTesto = campo.value; });
     campo.setAttribute("aria-label", "Comando scritto alternativo alla voce");
     const invia = el("button", "Esegui comando scritto");
     const inviaComando = () => {
       const testo = campo.value.trim();
-      if(testo) gestisciComando(testo);
+      if(testo){ bozzaComandoTesto = ""; campo.value = ""; gestisciComando(testo); }
     };
     invia.addEventListener("click", inviaComando);
     campo.addEventListener("keydown", evento => {
@@ -545,6 +548,19 @@ const titoliSezione = {
   registro: "Registro attività reale"
 };
 
+function sostituisciCassetto(sezione, dati){
+  const attivo = document.activeElement;
+  if(attivo && attivo.id === "comandoTesto"){
+    // Marco sta scrivendo: il polling stato (5s) non deve ricreare
+    // l'input, altrimenti testo, focus e cursore si perdono.
+    bozzaComandoTesto = attivo.value;
+    return;
+  }
+  const campoVecchio = $("comandoTesto");
+  if(campoVecchio) bozzaComandoTesto = campoVecchio.value;
+  $("cassettoContenuto").replaceChildren(contenutoCassetto(sezione, dati));
+}
+
 function apriSezione(sezione){
   sezioneAperta = sezione;
   document.querySelectorAll(".schede button").forEach(bottone =>
@@ -556,8 +572,7 @@ function apriSezione(sezione){
     return;
   }
   $("cassettoTitolo").textContent = titoliSezione[sezione] || "Dettagli";
-  if(datiCorrenti)
-    $("cassettoContenuto").replaceChildren(contenutoCassetto(sezione, datiCorrenti));
+  if(datiCorrenti) sostituisciCassetto(sezione, datiCorrenti);
   $("cassetto").classList.add("aperto");
 }
 
@@ -603,7 +618,7 @@ function aggiorna(dati){
   }
   if(!shot){ screenshotMostrato=""; $("anteprimaShot").classList.remove("aperta"); }
   if($("cassetto").classList.contains("aperto"))
-    $("cassettoContenuto").replaceChildren(contenutoCassetto(sezioneAperta, dati));
+    sostituisciCassetto(sezioneAperta, dati);
 }
 
 
@@ -756,7 +771,7 @@ async function avviaAscolto(){
   apriSezione("voce");
   if(statoVoceAscolto) return;
   try{ if("speechSynthesis" in window) speechSynthesis.cancel(); }catch(_){}
-  impostaStatoVoce("Ti ascolto… di' un comando.", true);
+  impostaStatoVoce("Preparo il microfono… parla dopo il bip.", true);
   try{
     const dati = await chiama("/api/ascolta-voce", "POST", {});
     impostaStatoVoce("Comando ricevuto.");

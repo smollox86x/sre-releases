@@ -8,6 +8,7 @@ import threading
 import time
 from datetime import datetime, timedelta, timezone
 import unittest
+import urllib.error
 from pathlib import Path
 
 import hashlib
@@ -244,7 +245,7 @@ class TestSaraAgente(unittest.TestCase):
         self.assertIn("/sre-setup.exe", codice)
         self.assertIn("SRE-Setup-nuovo.exe", codice)
         self.assertIn("SRE-Setup-applicato.exe", codice)
-        self.assertIn('"/SILENT"', codice)
+        self.assertIn("/VERYSILENT", codice)
         self.assertIn("pacchetto_url = \"https://github.com/", workflow)
         self.assertIn("/SRE-Setup.exe\"", workflow)
         self.assertIn("--prova-avvio", workflow)
@@ -259,6 +260,64 @@ class TestSaraAgente(unittest.TestCase):
         html = Path(__file__).with_name("interfaccia.html").read_text(encoding="utf-8")
         self.assertIn('parla.type = "button"', html)
         self.assertIn("S.R.E. resta aperta: riprova", html)
+
+    def test_076_setup_aspetta_uscita_vecchia_sre(self):
+        codice = Path(__file__).with_name("sara_agente.py").read_text(encoding="utf-8")
+        iss = Path(__file__).with_name("SRE-Setup.iss").read_text(encoding="utf-8")
+        # Deadlock 0.7.5: setup lanciato dal processo da sovrascrivere.
+        self.assertIn("aspetta-e-installa.ps1", codice)
+        self.assertIn("Get-Process -Name SRE", codice)
+        self.assertIn("installazione.log", codice)
+        self.assertIn("pulisci_vecchia_installazione", codice)
+        # Installer: niente filtro stretto, rinomina da parte, stop pulito.
+        self.assertNotIn("CloseApplicationsFilter=SRE.exe", iss)
+        self.assertIn("PrepareToInstall", iss)
+        self.assertIn("SRE-vecchia-in-uso.exe", iss)
+        self.assertIn("_internal-vecchio", iss)
+        # Voce 0.7.6: niente chiusura veloce dell'ascolto.
+        self.assertIn("BabbleTimeout = [TimeSpan]::Zero", codice)
+        self.assertIn("InitialSilenceTimeout = [TimeSpan]::FromSeconds(10)", codice)
+        self.assertIn("[Console]::Beep(880, 180)", codice)
+        self.assertIn("$tentativi -lt 4", codice)
+        self.assertIn("Recognition.Choices", codice)
+        html = Path(__file__).with_name("interfaccia.html").read_text(encoding="utf-8")
+        self.assertIn("parla dopo il bip", html)
+        # Campo scritto: polling non cancella testo/focus/cursore.
+        self.assertIn("bozzaComandoTesto", html)
+        self.assertIn("function sostituisciCassetto", html)
+        self.assertIn('attivo.id === "comandoTesto"', html)
+
+
+    def test_ottimizzazione_kv_dedup_stop_backoff(self):
+        # Dedup programmi + STOP ferma poll + backoff 429 (limite KV gratuito).
+        chiamate = []
+        def trasporto(percorso, metodo="GET", dati=None, device_id="", segreto=""):
+            chiamate.append(percorso)
+            if percorso == "/sre/device/poll":
+                return {"compito": None}
+            return {"ok": True}
+        with tempfile.TemporaryDirectory() as temporanea:
+            stato = Path(temporanea) / "collegamento.json"
+            stato.write_text(json.dumps({"device_id": "vapex-prova", "segreto": "x" * 40, "accoppiato": True}))
+            app = ApplicazioneSRE(stato, trasporto)
+            for _ in range(5):
+                self.assertEqual(app.controlla_cloud_una_volta(), 15)
+            self.assertEqual(chiamate.count("/sre/device/programs"), 1)
+            self.assertEqual(chiamate.count("/sre/device/poll"), 5)
+            app.stop()
+            prima = len(chiamate)
+            app.controlla_cloud_una_volta()
+            self.assertEqual(len(chiamate), prima)  # STOP: niente poll cloud
+            app.riattiva()
+        # Backoff: errore 429 raddoppia l'attesa fino a 5 minuti.
+        def trasporto_429(percorso, metodo="GET", dati=None, device_id="", segreto=""):
+            raise urllib.error.HTTPError("https://esempio", 429, "troppo", None, None)
+        with tempfile.TemporaryDirectory() as temporanea:
+            stato = Path(temporanea) / "collegamento.json"
+            stato.write_text(json.dumps({"device_id": "vapex-prova", "segreto": "x" * 40, "accoppiato": True}))
+            app = ApplicazioneSRE(stato, trasporto_429)
+            attese = [app.controlla_cloud_una_volta() for _ in range(6)]
+            self.assertEqual(attese, [30, 60, 120, 240, 300, 300])
 
     def test_screenshot_remoto_due_approvazioni(self):
         import sara_agente

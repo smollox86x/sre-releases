@@ -3,7 +3,7 @@
 ; Compilato su Windows / GitHub Actions (Inno Setup preinstallato sui runner).
 #define AppName "S.R.E. - Sara Radiance Entity"
 #ifndef AppVersion
-  #define AppVersion "0.7.5"
+  #define AppVersion "0.7.6"
 #endif
 #define AppExe "SRE.exe"
 
@@ -21,7 +21,7 @@ Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
 CloseApplications=yes
-CloseApplicationsFilter=SRE.exe
+; Niente CloseApplicationsFilter stretto: deve vedere anche DLL e WebView2.
 RestartApplications=no
 
 [Languages]
@@ -56,4 +56,43 @@ begin
   { Aggiornamento da Permessi > Aggiorna: riapri da sola.
     Prova automatica su GitHub: /NOLANCIA=1, non aprire la finestra. }
   Result := WizardSilent and (ExpandConstant('{param:NOLANCIA|0}') <> '1');
+end;
+
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+var
+  ExeVecchio, InternalVecchio: String;
+begin
+  { 0.7.6: mai bloccarsi a meta installazione con DeleteFile codice 32.
+    Se la vecchia S.R.E. tiene ancora exe o _internal (processo senza
+    finestra in chiusura), spostali da parte: Windows consente di
+    rinominare un exe in esecuzione. La nuova S.R.E. li pulisce all'avvio.
+    Se neanche la rinomina riesce, fermati PRIMA di toccare i file con un
+    messaggio chiaro in italiano, non con Riprova/Salta a meta estrazione. }
+  Result := '';
+  ExeVecchio := ExpandConstant('{app}\SRE-vecchia-in-uso.exe');
+  InternalVecchio := ExpandConstant('{app}\_internal-vecchio');
+  if FileExists(ExpandConstant('{app}\SRE.exe')) then
+  begin
+    DeleteFile(ExeVecchio);
+    if not RenameFile(ExpandConstant('{app}\SRE.exe'), ExeVecchio) then
+    begin
+      Result := 'S.R.E. risulta ancora aperta (anche senza finestra). ' +
+        'Chiudila da Gestione attivita, scheda Dettagli, processo SRE.exe, ' +
+        'oppure riavvia il PC, poi riprova l''installazione.';
+      Exit;
+    end;
+  end;
+  if DirExists(ExpandConstant('{app}\_internal')) then
+  begin
+    DelTree(InternalVecchio, True, True, True);
+    if not RenameFile(ExpandConstant('{app}\_internal'), InternalVecchio) then
+    begin
+      { Rimetti l'exe al suo posto: installazione non iniziata. }
+      RenameFile(ExeVecchio, ExpandConstant('{app}\SRE.exe'));
+      Result := 'I file di S.R.E. sono ancora in uso. Chiudi S.R.E. da ' +
+        'Gestione attivita, scheda Dettagli, oppure riavvia il PC, ' +
+        'poi riprova l''installazione.';
+      Exit;
+    end;
+  end;
 end;
