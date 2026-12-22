@@ -191,20 +191,20 @@ class TestSaraAgente(unittest.TestCase):
             archivio.writestr("interfaccia.html", "<html></html>")
             archivio.writestr("sfondo-sre.jpg", b"\xff\xd8")
         pacchetto = pacchetto_io.getvalue()
-        manifest = {"versione": "0.9.0", "sha256": hashlib.sha256(pacchetto).hexdigest(), "note": "prova"}
+        manifest = {"versione": "0.9.1", "sha256": hashlib.sha256(pacchetto).hexdigest(), "note": "prova"}
         self.assertTrue(controlla_manifest(manifest)["disponibile"])
         with self.assertRaises(ValueError):
             controlla_manifest({**manifest, "pacchetto_url": "https://example.com/pacchetto.zip"})
-        ok = controlla_manifest({**manifest, "pacchetto_url": "https://github.com/smollox86x/sre-releases/releases/download/v0.9.0/SRE.zip"})
+        ok = controlla_manifest({**manifest, "pacchetto_url": "https://github.com/smollox86x/sre-releases/releases/download/v0.9.1/SRE.zip"})
         self.assertTrue(ok["pacchetto_url"].startswith("https://github.com/smollox86x/sre-releases/"))
         with tempfile.TemporaryDirectory() as temporanea:
             base = Path(temporanea); (base / "versions" / "0.6").mkdir(parents=True)
             (base / "current.txt").write_text("0.6")
             destinazione = installa_pacchetto_aggiornamento(pacchetto, manifest, base)
             self.assertTrue((destinazione / "sara_agente.py").exists())
-            self.assertEqual((base / "current.txt").read_text(), "0.9.0")
+            self.assertEqual((base / "current.txt").read_text(), "0.9.1")
             self.assertEqual((base / "previous.txt").read_text(), "0.6")
-            self.assertEqual((base / "pending.txt").read_text(), "0.9.0")
+            self.assertEqual((base / "pending.txt").read_text(), "0.9.1")
             with self.assertRaises(ValueError):
                 installa_pacchetto_aggiornamento(pacchetto + b"x", manifest, base)
 
@@ -663,6 +663,222 @@ class TestSaraAgente(unittest.TestCase):
             self.assertTrue(esito["in_corso"])
             self.assertIn("ancora in corso", esito["messaggio"])
             self.assertTrue(marcatore.exists())
+
+    # --- 0.9.0 Telefono ponte: sorgente parallela a Cloudflare ---
+    def _app_ponte(self, temporanea, trasporto_ponte, trasporto_cloud=None):
+        stato = Path(temporanea) / "collegamento.json"
+        app = ApplicazioneSRE(stato, trasporto_cloud or (lambda *a, **k: {"ok": True}),
+                              trasporto_ponte=trasporto_ponte)
+        app.imposta_ponte("192.168.1.50:8765", "token-ponte-segreto")
+        return app, stato
+
+    def test_090_ponte_config_token_solo_in_collegamento(self):
+        from sara_agente import valida_ponte_url
+        self.assertEqual(valida_ponte_url("192.168.1.50:8765"), "http://192.168.1.50:8765")
+        self.assertEqual(valida_ponte_url("100.101.2.3:8765/"), "http://100.101.2.3:8765")
+        self.assertEqual(valida_ponte_url("telefono.example.com/ponte/"),
+                         "https://telefono.example.com/ponte")
+        for invalido in ("http://8.8.8.8:8765", "https://utente:pass@example.com",
+                         "https://example.com/?token=x", "ftp://192.168.1.50", ""):
+            with self.assertRaises(ValueError):
+                valida_ponte_url(invalido)
+        with tempfile.TemporaryDirectory() as temporanea:
+            app, stato = self._app_ponte(temporanea, lambda *a, **k: {"compiti": []})
+            salvato = json.loads(stato.read_text(encoding="utf-8"))
+            self.assertEqual(salvato["ponte_url"], "http://192.168.1.50:8765")
+            self.assertEqual(salvato["ponte_token"], "token-ponte-segreto")
+            istantanea = app.istantanea()
+            self.assertTrue(istantanea["ponte"]["configurato"])
+            self.assertTrue(istantanea["ponte"]["token_salvato"])
+            self.assertNotIn("token-ponte-segreto", json.dumps(istantanea))
+            # Token vuoto = tieni quello salvato; entrambi vuoti = scollega.
+            app.imposta_ponte("100.101.2.3:8765", "")
+            self.assertEqual(app.collegamento["ponte_token"], "token-ponte-segreto")
+            app.imposta_ponte("", "")
+            self.assertFalse(app.istantanea()["ponte"]["configurato"])
+            self.assertNotIn("ponte_token", json.loads(stato.read_text(encoding="utf-8")))
+            with self.assertRaises(ValueError):
+                app.imposta_ponte("192.168.1.50:8765", "")  # token mai salvato
+
+    def test_090_ponte_poll_compito_risultato_dedupe_cloud_intatto(self):
+        chiamate_ponte, chiamate_cloud = [], []
+        scade = (datetime.now(timezone.utc) + timedelta(minutes=5)).isoformat()
+        compito = {"id": "ponte12345", "tipo": "stato_pc", "scade_il": scade}
+        def trasporto_ponte(url, token, percorso, metodo="GET", dati=None):
+            chiamate_ponte.append((url, token, percorso, metodo, dati))
+            if percorso == "/compiti?destinatario=vapex":
+                return {"compiti": [compito]}
+            return {"ok": True}
+        def trasporto_cloud(percorso, metodo="GET", dati=None, device_id="", segreto=""):
+            chiamate_cloud.append(percorso)
+            return {"ok": True}
+        with tempfile.TemporaryDirectory() as temporanea:
+            app, _ = self._app_ponte(temporanea, trasporto_ponte, trasporto_cloud)
+            self.assertEqual(app.controlla_ponte_una_volta(), 5)
+            istantanea = app.istantanea()
+            self.assertEqual(istantanea["compito"]["sorgente"], "ponte")
+            self.assertIsNotNone(istantanea["ponte"]["ultimo_controllo"])
+            # Riproposto a ogni poll: dedupe, nessun "occupata" per lo stesso id.
+            app.controlla_ponte_una_volta()
+            self.assertFalse(any(c[2] == "/risultati" for c in chiamate_ponte))
+            app.approva()
+            risultati = [c for c in chiamate_ponte if c[2] == "/risultati"]
+            self.assertEqual(len(risultati), 1)
+            self.assertEqual(risultati[0][1], "token-ponte-segreto")
+            self.assertEqual(risultati[0][4]["task_id"], "ponte12345")
+            self.assertEqual(risultati[0][4]["stato"], "completato")
+            self.assertIn("Sistema", risultati[0][4]["risultato"])
+            self.assertEqual(chiamate_cloud, [])  # Cloudflare non toccato
+            # Anche dopo il risultato, lo stesso id non viene riproposto.
+            app.controlla_ponte_una_volta()
+            self.assertIsNone(app.istantanea()["compito"])
+
+    def test_090_ponte_backoff_stop_e_prova(self):
+        chiamate = []
+        def trasporto_errore(url, token, percorso, metodo="GET", dati=None):
+            chiamate.append(percorso)
+            raise urllib.error.HTTPError(url, 429, "troppo", None, None)
+        with tempfile.TemporaryDirectory() as temporanea:
+            app, _ = self._app_ponte(temporanea, trasporto_errore)
+            attese = [app.controlla_ponte_una_volta() for _ in range(6)]
+            self.assertEqual(attese, [10, 20, 40, 80, 120, 120])
+            self.assertIn("429", app.istantanea()["ponte"]["errore"])
+            with self.assertRaises(RuntimeError):
+                app.prova_ponte()
+            # STOP ferma anche il ponte: nessuna nuova richiesta.
+            app.stop()
+            prima = len(chiamate)
+            self.assertEqual(app.controlla_ponte_una_volta(), 5)
+            self.assertEqual(len(chiamate), prima)
+            with self.assertRaises(RuntimeError):
+                app.prova_ponte()
+            app.riattiva()
+        # Prova riuscita e formati risposta accettati.
+        from sara_agente import _estrai_compiti_ponte
+        self.assertEqual(_estrai_compiti_ponte({"compito": {"id": "a"}}), [{"id": "a"}])
+        self.assertEqual(_estrai_compiti_ponte([{"id": "b"}, "x"]), [{"id": "b"}])
+        self.assertEqual(_estrai_compiti_ponte({"id": "c", "tipo": "stato_pc"}),
+                         [{"id": "c", "tipo": "stato_pc"}])
+        self.assertEqual(_estrai_compiti_ponte({"ok": True}), [])
+        with tempfile.TemporaryDirectory() as temporanea:
+            app, _ = self._app_ponte(temporanea, lambda *a, **k: {"compiti": []})
+            dati = app.prova_ponte()
+            self.assertIsNone(dati["ponte"]["errore"])
+            self.assertIsNotNone(dati["ponte"]["ultimo_controllo"])
+
+    def test_090_screenshot_verifica_false_onorato(self):
+        scade = (datetime.now(timezone.utc) + timedelta(minutes=5)).isoformat()
+        piano = {"tipo": "controllo_pc", "titolo": "prova", "screenshot_verifica": False,
+                 "azioni": [{"tipo": "mouse_clic", "x_percento": 50,
+                             "y_percento": 50, "etichetta": "campo"}]}
+        # Dentro sessione (screenshot verifica sì in sessione, no nel compito).
+        with tempfile.TemporaryDirectory() as temporanea:
+            app, _ = self._app_ponte(temporanea, lambda *a, **k: {"ok": True})
+            avviati = []
+            app._avvia_piano_controllo = lambda azioni, compito, sv: avviati.append(
+                (compito.sorgente, sv))
+            app.avvia_sessione_controllo(3, 15, True)
+            app._compito_remoto({**piano, "id": "piano12345", "scade_il": scade},
+                                sorgente="ponte")
+            self.assertEqual(avviati, [("ponte", False)])
+        # Fuori sessione: approvazione separata, false resta onorato.
+        with tempfile.TemporaryDirectory() as temporanea:
+            app, _ = self._app_ponte(temporanea, lambda *a, **k: {"ok": True})
+            avviati = []
+            def finto_avvio(azioni, compito, sv):
+                avviati.append((compito.sorgente, sv))
+                app._controllo_in_corso = True
+            app._avvia_piano_controllo = finto_avvio
+            app._compito_remoto({**piano, "id": "piano67890", "scade_il": scade},
+                                sorgente="cloudflare")
+            self.assertIn("Screenshot di verifica: no",
+                          app.controllo.compito_in_attesa.descrizione)
+            app.approva()
+            self.assertEqual(avviati, [("cloudflare", False)])
+
+    def test_090_screenshot_ponte_due_approvazioni_e_stop(self):
+        import sara_agente
+        originale = sara_agente.cattura_screenshot_png
+        sara_agente.cattura_screenshot_png = lambda: (b"\x89PNGponte", 10, 5)
+        chiamate_ponte, chiamate_cloud = [], []
+        scade = (datetime.now(timezone.utc) + timedelta(minutes=5)).isoformat()
+        def trasporto_ponte(url, token, percorso, metodo="GET", dati=None):
+            chiamate_ponte.append((percorso, dati))
+            if percorso == "/compiti?destinatario=vapex":
+                return {"compiti": [{"id": "shotponte1", "tipo": "screenshot",
+                                     "scade_il": scade}]}
+            return {"ok": True}
+        try:
+            with tempfile.TemporaryDirectory() as temporanea:
+                app, _ = self._app_ponte(
+                    temporanea, trasporto_ponte,
+                    lambda *a, **k: chiamate_cloud.append(a) or {"ok": True})
+                app.controlla_ponte_una_volta()
+                app.approva()  # prima: solo cattura/anteprima locale
+                self.assertIsNotNone(app.screenshot_png)
+                self.assertFalse(any(c[0] == "/risultati" for c in chiamate_ponte))
+                app.invia_screenshot_approvato()  # seconda approvazione
+                risultati = [c for c in chiamate_ponte if c[0] == "/risultati"]
+                self.assertEqual(risultati[-1][1]["stato"], "completato")
+                self.assertIn("immagine_base64", risultati[-1][1]["risultato"])
+                self.assertEqual(chiamate_cloud, [])
+                # STOP con screenshot ponte in anteprima: fermato solo al ponte.
+                app._compito_remoto({"id": "shotponte2", "tipo": "screenshot",
+                                     "scade_il": scade}, sorgente="ponte")
+                app.approva()
+                app.stop()
+                risultati = [c for c in chiamate_ponte if c[0] == "/risultati"]
+                self.assertEqual(risultati[-1][1]["task_id"], "shotponte2")
+                self.assertEqual(risultati[-1][1]["stato"], "fermato")
+                self.assertEqual(chiamate_cloud, [])
+        finally:
+            sara_agente.cattura_screenshot_png = originale
+
+    def test_090_ui_ponte_api_e_versione(self):
+        import sara_agente
+        self.assertEqual(sara_agente.VERSIONE, "0.9.0")
+        html = Path(__file__).with_name("interfaccia.html").read_text(encoding="utf-8")
+        for atteso in ("Telefono ponte", 'id = "ponteUrl"', 'id = "ponteToken"',
+                       "Salva ponte", "Prova ponte", "/api/imposta-ponte",
+                       "/api/prova-ponte", "bozzaPonteToken",
+                       "Arrivato dal Telefono ponte"):
+            self.assertIn(atteso, html)
+        codice = Path(__file__).with_name("sara_agente.py").read_text(encoding="utf-8")
+        for atteso in ('PERCORSO_PONTE_COMPITI = "/compiti?destinatario=vapex"',
+                       'PERCORSO_PONTE_RISULTATI = "/risultati"',
+                       "def controlla_ponte_una_volta", "def avvia_poll_ponte",
+                       "app.avvia_poll_ponte()", 'sorgente: str = "locale"'):
+            self.assertIn(atteso, codice)
+        # API locali: salva/prova ponte, token mai nella risposta.
+        with tempfile.TemporaryDirectory() as temporanea:
+            app = ApplicazioneSRE(Path(temporanea) / "collegamento.json",
+                                  lambda *a, **k: {"ok": True},
+                                  trasporto_ponte=lambda *a, **k: {"compiti": []})
+            server = crea_server(app, "token-di-prova", queue.Queue())
+            filo = threading.Thread(target=server.serve_forever, daemon=True)
+            filo.start()
+            porta = server.server_address[1]
+            try:
+                def chiama(percorso, corpo):
+                    connessione = http.client.HTTPConnection("127.0.0.1", porta, timeout=5)
+                    connessione.request("POST", percorso, body=json.dumps(corpo),
+                                        headers={"Content-Type": "application/json",
+                                                 "X-SRE-Token": "token-di-prova"})
+                    risposta = connessione.getresponse()
+                    dati = risposta.read()
+                    connessione.close()
+                    return risposta.status, dati
+                codice_http, corpo = chiama("/api/imposta-ponte",
+                    {"ponte_url": "192.168.1.50:8765", "ponte_token": "segreto-api"})
+                self.assertEqual(codice_http, 200)
+                self.assertNotIn(b"segreto-api", corpo)
+                self.assertTrue(json.loads(corpo)["ponte"]["configurato"])
+                codice_http, corpo = chiama("/api/prova-ponte", {})
+                self.assertEqual(codice_http, 200)
+                self.assertIsNone(json.loads(corpo)["ponte"]["errore"])
+            finally:
+                server.shutdown()
+                server.server_close()
 
 
 if __name__ == "__main__":

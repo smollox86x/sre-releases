@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
-"""S.R.E. - Sara Radiance Entity, agente locale personale, versione 0.8.1.
+"""S.R.E. - Sara Radiance Entity, agente locale personale, versione 0.9.0.
 
 Interfaccia HTML/CSS/JS locale sull'immagine calda approvata da Marco,
 servita solo su 127.0.0.1 da Python standard library. I valori veri e
 i controlli reali sono sovrapposti all'immagine e coprono i valori di
 esempio dell'anteprima. Protezioni:
 - controllo completo supervisionato (0.8.0): sessione temporanea a livelli, finestre, mouse/tastiera, file autorizzati;
-- interfaccia solo loopback con token; rete in uscita solo HTTPS verso cimice-cloud per compiti Sara approvati localmente;
+- due sorgenti compiti parallele (0.9.0): Cloudflare cimice-cloud e Telefono ponte configurato da Marco nei Permessi;
+  ogni compito ricorda la sua sorgente e il risultato torna solo da lì; STOP ferma entrambe;
+- interfaccia solo loopback con token; rete in uscita solo verso cimice-cloud e verso il ponte scelto da Marco;
 - nessun comando shell;
 - file solo nella cartella autorizzata, cancellazione solo nel Cestino, nessuna sovrascrittura silenziosa;
 - ogni compito richiede approvazione esplicita;
@@ -19,6 +21,7 @@ from __future__ import annotations
 import base64
 import hashlib
 import io
+import ipaddress
 import socket
 import zipfile
 import struct
@@ -45,7 +48,7 @@ from typing import Callable, Iterable, Optional
 from urllib.parse import parse_qs, urlparse
 
 
-VERSIONE = "0.8.1"
+VERSIONE = "0.9.0"
 NOME_APP = "S.R.E. — Sara Radiance Entity"
 FRASE_APP = "Una luce che collega, non comanda."
 MAX_ELEMENTI_CARTELLA = 500
@@ -57,6 +60,12 @@ PREFISSO_PACCHETTO_GITHUB = "https://github.com/smollox86x/sre-releases/releases
 TIPI_COMPITO_SARA = {"stato_pc", "elenco_cartella", "apri_programma", "screenshot", "controllo_pc"}
 INTERVALLO_POLL_SECONDI = 15
 INTERVALLO_POLL_MAX_SECONDI = 300  # backoff su errore/429 Cloudflare
+# Telefono ponte (0.9.0): seconda sorgente parallela, poll frequente in
+# rete locale/tunnel con backoff proprio; non tocca il ritmo Cloudflare.
+INTERVALLO_POLL_PONTE_SECONDI = 5
+INTERVALLO_POLL_PONTE_MAX_SECONDI = 120  # backoff su errore/429 ponte
+PERCORSO_PONTE_COMPITI = "/compiti?destinatario=vapex"
+PERCORSO_PONTE_RISULTATI = "/risultati"
 RINNOVO_PROGRAMMI_SECONDI = 12 * 3600  # ripubblica programmi al massimo ogni 12 ore
 FINESTRA_APP = None  # finestra pywebview attiva, per riportarla in primo piano
 RIAVVIO_RICHIESTO = threading.Event()  # uscita pulita, niente os._exit (errore cartella temporanea PyInstaller)
@@ -99,6 +108,9 @@ class Compito:
     azione: Callable[[], str]
     stato: str = "in attesa"
     origine: str = "locale"
+    # Trasporto da cui è arrivato il compito ("locale", "cloudflare" o
+    # "ponte"): il risultato torna solo alla stessa sorgente.
+    sorgente: str = "locale"
     id_remoto: Optional[str] = None
     scade_il: Optional[datetime] = None
     risultato_dati: Optional[Callable[[], dict]] = None
@@ -274,6 +286,100 @@ def richiesta_cloud(percorso: str, metodo: str = "GET", dati: Optional[dict] = N
     return json.loads(grezzo.decode("utf-8") or "{}")
 
 
+# --- Telefono ponte (0.9.0): sorgente parallela a Cloudflare ---
+def _host_privato(host: str) -> bool:
+    """True per rete locale/privata: LAN, loopback, Tailscale (100.64/10, .ts.net), .local."""
+    host = host.strip().lower().rstrip(".")
+    if host in ("localhost",) or host.endswith(".local") or host.endswith(".ts.net"):
+        return True
+    try:
+        indirizzo = ipaddress.ip_address(host)
+    except ValueError:
+        return False
+    return bool(indirizzo.is_private or indirizzo.is_loopback
+                or indirizzo.is_link_local
+                or indirizzo in ipaddress.ip_network("100.64.0.0/10"))
+
+
+def valida_ponte_url(testo: str) -> str:
+    """Normalizza l'indirizzo del Telefono ponte scelto da Marco.
+
+    Accetta anche "192.168.1.50:8765" senza schema: http solo su rete
+    privata (LAN/Tailscale), https per indirizzi pubblici/tunnel. Niente
+    credenziali, query o frammenti nell'URL: il token viaggia solo
+    nell'intestazione Authorization, mai nell'indirizzo.
+    """
+    pulito = str(testo or "").strip()
+    if not pulito:
+        raise ValueError("Inserisci l'indirizzo del Telefono ponte.")
+    if any(carattere.isspace() for carattere in pulito) or "\\" in pulito:
+        raise ValueError("Indirizzo ponte non valido: niente spazi.")
+    if "://" not in pulito:
+        host_grezzo = pulito.split("/", 1)[0]
+        host = host_grezzo.rsplit("@", 1)[-1].split(":")[0].strip("[]")
+        pulito = ("http://" if _host_privato(host) else "https://") + pulito
+    parti = urlparse(pulito)
+    if parti.scheme not in ("http", "https") or not parti.hostname:
+        raise ValueError("Indirizzo ponte non valido: usa l'indirizzo del telefono, per esempio 192.168.1.50:8765.")
+    if parti.username or parti.password or parti.query or parti.fragment:
+        raise ValueError("Indirizzo ponte non valido: niente password, punti interrogativi o # nell'indirizzo.")
+    try:
+        porta = parti.port
+    except ValueError:
+        raise ValueError("Porta ponte non valida.") from None
+    if parti.scheme == "http" and not _host_privato(parti.hostname):
+        raise ValueError("Indirizzo ponte pubblico senza https: per sicurezza il token non viaggia in chiaro su Internet. Usa la rete privata del telefono o un indirizzo https.")
+    host = parti.hostname.lower()
+    netloc = f"[{host}]" if ":" in host else host
+    if porta:
+        netloc += f":{porta}"
+    percorso = parti.path.rstrip("/")
+    if ".." in percorso.split("/"):
+        raise ValueError("Indirizzo ponte non valido.")
+    return f"{parti.scheme}://{netloc}{percorso}"
+
+
+def richiesta_ponte(url_base: str, token: str, percorso: str,
+                    metodo: str = "GET", dati: Optional[dict] = None):
+    """Rete verso il solo Telefono ponte configurato da Marco.
+
+    Solo due endpoint fissi: GET /compiti?destinatario=vapex e
+    POST /risultati. Token solo in Authorization: Bearer (e X-Ponte-Token).
+    """
+    if percorso not in (PERCORSO_PONTE_COMPITI, PERCORSO_PONTE_RISULTATI):
+        raise ValueError("Percorso ponte non consentito.")
+    base = valida_ponte_url(url_base)
+    token = str(token or "").strip()
+    if not token or any(carattere.isspace() for carattere in token):
+        raise ValueError("Token ponte mancante o non valido.")
+    corpo = json.dumps(dati or {}).encode("utf-8") if metodo == "POST" else None
+    richiesta = urllib.request.Request(base + percorso, data=corpo, method=metodo)
+    richiesta.add_header("Content-Type", "application/json")
+    richiesta.add_header("User-Agent", f"SRE/{VERSIONE}")
+    richiesta.add_header("Authorization", f"Bearer {token}")
+    richiesta.add_header("X-Ponte-Token", token)
+    with urllib.request.urlopen(richiesta, timeout=10) as risposta:
+        grezzo = risposta.read(1048577)
+    if len(grezzo) > 1048576:
+        raise ValueError("Risposta ponte troppo grande.")
+    return json.loads(grezzo.decode("utf-8") or "{}")
+
+
+def _estrai_compiti_ponte(risposta) -> list[dict]:
+    """Formati accettati dal ponte: {"compiti": [...]}, {"compito": {...}},
+    lista diretta o singolo compito. Il resto viene ignorato."""
+    if isinstance(risposta, list):
+        return [voce for voce in risposta if isinstance(voce, dict)]
+    if isinstance(risposta, dict):
+        if isinstance(risposta.get("compiti"), list):
+            return [voce for voce in risposta["compiti"] if isinstance(voce, dict)]
+        if isinstance(risposta.get("compito"), dict):
+            return [risposta["compito"]]
+        if risposta.get("id") and risposta.get("tipo"):
+            return [risposta]
+    return []
+
+
 
 # --- Programmi consentiti e screenshot (v0.6) ---
 def _id_programma(nome: str, percorso: str) -> str:
@@ -365,287 +471,302 @@ def cartella_risorse() -> Path:
 # temporanea PyInstaller (_MEI...) perde interfaccia.html, l'app parte
 # comunque invece di mostrare "Unhandled exception in script".
 _INTERFACCIA_RISERVA_B64 = (
-    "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"
-    "NuqbD3bYE3AKf+HJx38vy3l6eu//Arh/8l0="
+    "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"
 )
 
 def _leggi_risorsa(nome: str) -> bytes:
@@ -1470,7 +1591,8 @@ class EsecutoreControlloWindows:
 class ApplicazioneSRE:
     """Stato dell'app e azioni consentite, tutte in sola lettura."""
 
-    def __init__(self, percorso_stato: Optional[Path] = None, trasporto=None) -> None:
+    def __init__(self, percorso_stato: Optional[Path] = None, trasporto=None,
+                 trasporto_ponte=None) -> None:
         self.controllo = ControlloSicurezza()
         self.blocco = threading.Lock()
         self.cartella_scelta: Optional[str] = None
@@ -1479,14 +1601,26 @@ class ApplicazioneSRE:
         self._righe_scritte = 0
         self.percorso_stato = percorso_stato or percorso_collegamento()
         self.trasporto = trasporto or richiesta_cloud
+        self.trasporto_ponte = trasporto_ponte or richiesta_ponte
         self.collegamento = self._carica_collegamento()
         self._poll_attivo = False
         self._programmi_hash_pubblicato = None
         self._programmi_pubblicati_il = 0.0
         self._poll_attesa_secondi = INTERVALLO_POLL_SECONDI
+        # Telefono ponte: stato runtime separato, backoff proprio.
+        self._poll_ponte_attivo = False
+        self._poll_ponte_attesa_secondi = INTERVALLO_POLL_PONTE_SECONDI
+        self._ponte_ultimo_controllo: Optional[str] = None
+        self._ponte_errore: Optional[str] = None
+        # Compiti già visti (sorgente, id) -> quando: il ponte può
+        # riproporre lo stesso compito a ogni poll finché non riceve il
+        # risultato; senza dedupe lo stesso id riceverebbe un "occupata".
+        self._compiti_visti: dict[tuple[str, str], float] = {}
+        self._blocco_compiti_visti = threading.Lock()
         self.screenshot_png: Optional[bytes] = None
         self.screenshot_meta: dict = {}
         self.screenshot_task_remoto: Optional[str] = None
+        self.screenshot_sorgente_remota: Optional[str] = None
         self.aggiornamento: dict = {"disponibile": False, "installata": installata()}
         # Avanzamento aggiornamento (0.7.8): fasi e percentuale reale,
         # cosi Marco vede se sta aggiornando o se si e fermato.
@@ -1552,6 +1686,74 @@ class ApplicazioneSRE:
             "errore": c.get("errore"),
             "programmi": self.programmi_consentiti(),
         }
+
+    def _ponte_configurato(self) -> bool:
+        return bool(str(self.collegamento.get("ponte_url", "")).strip()
+                    and str(self.collegamento.get("ponte_token", "")).strip())
+
+    def stato_ponte(self) -> dict:
+        """Stato Telefono ponte per l'interfaccia: mai il token."""
+        return {
+            "configurato": self._ponte_configurato(),
+            "url": str(self.collegamento.get("ponte_url", "") or ""),
+            "token_salvato": bool(str(self.collegamento.get("ponte_token", "")).strip()),
+            "ultimo_controllo": self._ponte_ultimo_controllo,
+            "errore": self._ponte_errore,
+        }
+
+    def imposta_ponte(self, ponte_url: str, ponte_token: str) -> dict:
+        """Salva URL/token ponte in collegamento.json (solo su questo PC).
+
+        Token vuoto = tieni quello già salvato. Entrambi vuoti = scollega
+        il ponte. Il token non finisce mai in istantanea né nel registro.
+        """
+        url = str(ponte_url or "").strip()
+        token = str(ponte_token or "").strip()
+        with self.blocco:
+            if not url and not token:
+                self.collegamento.pop("ponte_url", None)
+                self.collegamento.pop("ponte_token", None)
+                self._ponte_errore = None
+                self._ponte_ultimo_controllo = None
+                self._salva_collegamento()
+                self.controllo.aggiungi_registro(
+                    "Telefono ponte scollegato da Marco: resta solo Cloudflare.")
+                self._salva_registro()
+            else:
+                if not url:
+                    raise ValueError("Inserisci l'indirizzo del Telefono ponte, oppure lascia vuoti entrambi i campi per scollegarlo.")
+                url_valido = valida_ponte_url(url)
+                if token:
+                    if len(token) > 512 or any(c.isspace() for c in token):
+                        raise ValueError("Token ponte non valido: niente spazi.")
+                else:
+                    token = str(self.collegamento.get("ponte_token", "") or "").strip()
+                    if not token:
+                        raise ValueError("Inserisci il token del Telefono ponte.")
+                self.collegamento["ponte_url"] = url_valido
+                self.collegamento["ponte_token"] = token
+                self._ponte_errore = None
+                self._poll_ponte_attesa_secondi = INTERVALLO_POLL_PONTE_SECONDI
+                self._salva_collegamento()
+                self.controllo.aggiungi_registro(
+                    "Telefono ponte configurato da Marco: seconda sorgente parallela a Cloudflare, token salvato solo su questo PC.")
+                self._salva_registro()
+        return self.istantanea()
+
+    def prova_ponte(self) -> dict:
+        """Prova subito il ponte salvato (controlla anche eventuali compiti)."""
+        if self.controllo.fermato:
+            raise RuntimeError("STOP attivo: riattiva S.R.E. prima di provare il Telefono ponte.")
+        if not self._ponte_configurato():
+            raise ValueError("Configura e salva prima indirizzo e token del Telefono ponte.")
+        self.controlla_ponte_una_volta()
+        if self._ponte_errore:
+            raise RuntimeError(self._ponte_errore
+                               + " Controlla che il telefono ponte sia acceso e raggiungibile.")
+        with self.blocco:
+            self.controllo.aggiungi_registro("Prova Telefono ponte riuscita.")
+            self._salva_registro()
+        return self.istantanea()
 
     def genera_codice_accoppiamento(self) -> dict:
         with self.blocco:
@@ -1845,6 +2047,7 @@ class ApplicazioneSRE:
         def azione() -> str:
             png,larghezza,altezza=cattura_screenshot_png()
             self.screenshot_png=png; self.screenshot_task_remoto=None
+            self.screenshot_sorgente_remota=None
             self.screenshot_meta={"larghezza":larghezza,"altezza":altezza,"byte":len(png),
                                   "creato_il":datetime.now().strftime("%d/%m/%Y %H:%M:%S"),"in_attesa_invio":True,"origine":"locale"}
             return "Screenshot catturato: controlla l'anteprima e premi Invia screenshot a Sara solo se vuoi inviarlo."
@@ -1859,48 +2062,85 @@ class ApplicazioneSRE:
             if self.controllo.fermato: raise RuntimeError("Agente fermato con STOP.")
             if not self.screenshot_png:
                 raise RuntimeError("Nessuno screenshot in attesa di invio a Sara.")
-            if not self.collegamento.get("accoppiato"):
-                raise RuntimeError("Sara non è collegata: accoppia prima S.R.E. nei Permessi.")
+            # Screenshot chiesto da remoto: torna alla sua sorgente.
+            # Screenshot locale: Cloudflare se accoppiata, altrimenti ponte.
+            sorgente=self.screenshot_sorgente_remota or (
+                "cloudflare" if self.collegamento.get("accoppiato")
+                else "ponte" if self._ponte_configurato() else None)
+            if sorgente is None or (sorgente == "cloudflare" and not self.collegamento.get("accoppiato")) \
+                    or (sorgente == "ponte" and not self._ponte_configurato()):
+                raise RuntimeError("Sara non è collegata: accoppia S.R.E. o configura il Telefono ponte nei Permessi.")
             task_id=self.screenshot_task_remoto or ("locale-"+secrets.token_hex(12))
-            compito=Compito("Screenshot", "", lambda: "", origine="Sara", id_remoto=task_id)
+            compito=Compito("Screenshot", "", lambda: "", origine="Sara",
+                            sorgente=sorgente, id_remoto=task_id)
             dati={"formato":"png","larghezza":self.screenshot_meta.get("larghezza"),
                   "altezza":self.screenshot_meta.get("altezza"),
                   "immagine_base64":base64.b64encode(self.screenshot_png).decode("ascii")}
             self._invia_risultato_remoto(compito, "completato", dati, "Screenshot approvato separatamente da Marco.", solleva=True)
             self.controllo.aggiungi_registro("Screenshot inviato a Sara dopo seconda approvazione locale.")
             self.screenshot_png=None; self.screenshot_meta={}; self.screenshot_task_remoto=None
+            self.screenshot_sorgente_remota=None
             self._salva_registro()
         return self.istantanea()
 
     def scarta_screenshot(self) -> dict:
         with self.blocco:
             task=self.screenshot_task_remoto
+            sorgente=self.screenshot_sorgente_remota or "cloudflare"
             self.screenshot_png=None; self.screenshot_meta={}; self.screenshot_task_remoto=None
+            self.screenshot_sorgente_remota=None
             self.controllo.aggiungi_registro("Screenshot scartato localmente, non inviato.")
             if task:
-                compito=Compito("Screenshot", "", lambda: "", origine="Sara", id_remoto=task)
+                compito=Compito("Screenshot", "", lambda: "", origine="Sara",
+                                sorgente=sorgente, id_remoto=task)
                 self._invia_risultato_remoto(compito, "rifiutato", None, "Marco ha scartato lo screenshot dopo l'anteprima.")
             self._salva_registro()
         return self.istantanea()
 
     def _invia_risultato_remoto(self, compito: Compito, stato: str, risultato=None, messaggio: str = "", solleva: bool = False) -> None:
+        """Risultato solo alla sorgente del compito: ponte o Cloudflare."""
         if not compito.id_remoto:
             return
         try:
-            self.trasporto("/sre/device/result", "POST", {
-                "task_id": compito.id_remoto, "stato": stato,
-                "risultato": risultato, "messaggio": messaggio[:500],
-            }, self.collegamento.get("device_id", ""), self.collegamento.get("segreto", ""))
+            if compito.sorgente == "ponte":
+                self.trasporto_ponte(
+                    str(self.collegamento.get("ponte_url", "")),
+                    str(self.collegamento.get("ponte_token", "")),
+                    PERCORSO_PONTE_RISULTATI, "POST", {
+                        "task_id": compito.id_remoto, "id": compito.id_remoto,
+                        "mittente": "vapex", "stato": stato,
+                        "risultato": risultato, "messaggio": messaggio[:500],
+                    })
+            else:
+                self.trasporto("/sre/device/result", "POST", {
+                    "task_id": compito.id_remoto, "stato": stato,
+                    "risultato": risultato, "messaggio": messaggio[:500],
+                }, self.collegamento.get("device_id", ""), self.collegamento.get("segreto", ""))
         except Exception:
-            self.controllo.aggiungi_registro("Risultato compito Sara non inviato: rete non disponibile.")
+            dove = "Telefono ponte" if compito.sorgente == "ponte" else "Cloudflare"
+            self.controllo.aggiungi_registro(
+                f"Risultato compito Sara non inviato ({dove}): rete non disponibile.")
             if solleva:
                 raise RuntimeError("Invio screenshot non riuscito: controlla il collegamento e riprova dall'anteprima.")
 
-    def _compito_remoto(self, dati: dict) -> None:
+    def _compito_remoto(self, dati: dict, sorgente: str = "cloudflare") -> None:
+        """Compito da Cloudflare o Telefono ponte: stessa approvazione locale,
+        risultato solo alla sorgente. Dedupe per (sorgente, id): il ponte
+        ripropone lo stesso compito finché non riceve il risultato."""
+        if sorgente not in ("cloudflare", "ponte"):
+            return
         task_id = str(dati.get("id", ""))
         tipo = str(dati.get("tipo", ""))
         if not re.fullmatch(r"[A-Za-z0-9_-]{8,80}", task_id) or tipo not in TIPI_COMPITO_SARA:
             return
+        adesso = time.time()
+        with self._blocco_compiti_visti:
+            self._compiti_visti = {chiave: quando for chiave, quando
+                                   in self._compiti_visti.items()
+                                   if adesso - quando < 900}
+            if (sorgente, task_id) in self._compiti_visti:
+                return
+            self._compiti_visti[(sorgente, task_id)] = adesso
         try:
             scade = datetime.fromisoformat(str(dati.get("scade_il", "")).replace("Z", "+00:00"))
         except ValueError:
@@ -1910,7 +2150,7 @@ class ApplicazioneSRE:
         if tipo == "stato_pc":
             compito = Compito("Sara chiede: controllo stato PC",
                 "Sara riceverà sistema, memoria e disco. Approva solo se vuoi inviarli.",
-                lambda: "Stato PC inviato a Sara.", origine="Sara", id_remoto=task_id,
+                lambda: "Stato PC inviato a Sara.", origine="Sara", sorgente=sorgente, id_remoto=task_id,
                 scade_il=scade, risultato_dati=stato_sistema)
         elif tipo == "apri_programma":
             programma_id=str(dati.get("programma_id", ""))
@@ -1918,23 +2158,24 @@ class ApplicazioneSRE:
             if not programma:
                 compito = Compito("Sara chiede: apri programma",
                     "Programma non presente nell'elenco consentito scelto da Marco. Rifiuta: Sara non può indicare percorsi liberi.",
-                    lambda: "Programma non consentito.", origine="Sara", id_remoto=task_id, scade_il=scade)
+                    lambda: "Programma non consentito.", origine="Sara", sorgente=sorgente, id_remoto=task_id, scade_il=scade)
             else:
                 compito = Compito(f"Sara chiede: apri {programma['nome']}",
                     "Apre solo questo programma consentito, senza argomenti. Approva solo se vuoi avviarlo ora.",
                     lambda programma=programma: apri_programma_consentito(programma),
-                    origine="Sara", id_remoto=task_id, scade_il=scade,
+                    origine="Sara", sorgente=sorgente, id_remoto=task_id, scade_il=scade,
                     risultato_dati=lambda programma=programma: {"programma": programma["nome"]})
         elif tipo == "screenshot":
-            def azione_screenshot(task_id=task_id) -> str:
+            def azione_screenshot(task_id=task_id, sorgente=sorgente) -> str:
                 png,larghezza,altezza=cattura_screenshot_png()
                 self.screenshot_png=png; self.screenshot_task_remoto=task_id
+                self.screenshot_sorgente_remota=sorgente
                 self.screenshot_meta={"larghezza":larghezza,"altezza":altezza,"byte":len(png),
                                       "creato_il":datetime.now().strftime("%d/%m/%Y %H:%M:%S"),"in_attesa_invio":True}
                 return "Screenshot catturato: controlla l'anteprima e approva separatamente l'invio a Sara."
             compito = Compito("Sara chiede: screenshot",
                 "Prima approvazione: cattura e anteprima solo locale. Non viene inviato nulla finché non premi separatamente Invia a Sara.",
-                azione_screenshot, origine="Sara", id_remoto=task_id, scade_il=scade,
+                azione_screenshot, origine="Sara", sorgente=sorgente, id_remoto=task_id, scade_il=scade,
                 risultato_dati=lambda: {"stato":"anteprima_locale","messaggio":"In attesa seconda approvazione Marco"})
         elif tipo == "controllo_pc":
             try:
@@ -1944,18 +2185,25 @@ class ApplicazioneSRE:
             except ValueError as errore:
                 compito = Compito("Sara chiede: controllo PC non valido", str(errore),
                                   lambda: "Piano rifiutato dalla validazione.",
-                                  origine="Sara", id_remoto=task_id, scade_il=scade)
+                                  origine="Sara", sorgente=sorgente, id_remoto=task_id, scade_il=scade)
                 with self.blocco:
                     self._invia_risultato_remoto(compito, "errore", None, str(errore))
                 return
             sessione = self.stato_sessione_controllo()
+            # screenshot_verifica false onorato da entrambe le parti: se lo
+            # spegne Marco nella sessione o lo spegne il compito, niente
+            # screenshot finale, anche con approvazione separata.
+            screenshot_verifica = (
+                (sessione.get("screenshot_verifica", True) if sessione.get("attiva") else True)
+                and dati.get("screenshot_verifica", True) is not False)
             titolo_piano = str(dati.get("titolo", "controllo PC"))[:120]
             compito = Compito(f"Sara chiede: {titolo_piano}",
                               descrivi_piano_controllo(azioni)
                               + (f"\n\n⚠️ Conferma separata richiesta: {', '.join(motivi)}." if motivi else "")
-                              + f"\n\nLivello richiesto: {livello}.",
+                              + f"\n\nLivello richiesto: {livello}."
+                              + ("" if screenshot_verifica else "\nScreenshot di verifica: no."),
                               lambda: "Piano controllo avviato.",
-                              origine="Sara", id_remoto=task_id, scade_il=scade)
+                              origine="Sara", sorgente=sorgente, id_remoto=task_id, scade_il=scade)
             dentro_sessione = (sessione.get("attiva") and sessione.get("livello", 0) >= livello
                                and not motivi)
             with self.blocco:
@@ -1969,7 +2217,7 @@ class ApplicazioneSRE:
                         f"{titolo_piano} ({len(azioni)} azioni, nessuna sensibile).")
                     self._salva_registro()
                     try:
-                        self._avvia_piano_controllo(azioni, compito, sessione.get("screenshot_verifica", False))
+                        self._avvia_piano_controllo(azioni, compito, screenshot_verifica)
                     except RuntimeError as errore:
                         self._invia_risultato_remoto(compito, "errore", None, str(errore))
                     return
@@ -1978,8 +2226,9 @@ class ApplicazioneSRE:
                     return
                 # Fuori sessione, livello insufficiente o azioni sensibili:
                 # approvazione separata di Marco per questo piano esatto.
-                def azione_approvata(azioni=azioni, compito=compito):
-                    self._avvia_piano_controllo(azioni, compito, True)
+                def azione_approvata(azioni=azioni, compito=compito,
+                                     screenshot_verifica=screenshot_verifica):
+                    self._avvia_piano_controllo(azioni, compito, screenshot_verifica)
                     return "Piano controllo approvato e avviato. STOP resta attivo."
                 compito.azione = azione_approvata
                 self.controllo.proponi(compito)
@@ -1990,7 +2239,7 @@ class ApplicazioneSRE:
             if not cartella_testo:
                 compito = Compito("Sara chiede: elenco cartella",
                     "Prima scegli la cartella autorizzata nei Permessi, poi rifiuta e chiedi a Sara di riproporre.",
-                    lambda: "Nessuna cartella autorizzata.", origine="Sara", id_remoto=task_id, scade_il=scade)
+                    lambda: "Nessuna cartella autorizzata.", origine="Sara", sorgente=sorgente, id_remoto=task_id, scade_il=scade)
             else:
                 cartella = Path(cartella_testo)
                 esito: dict = {}
@@ -2003,7 +2252,7 @@ class ApplicazioneSRE:
                     return f"Elenco cartella inviato a Sara ({len(elementi)} elementi)."
                 compito = Compito("Sara chiede: elenco cartella autorizzata",
                     f"Sara riceverà nomi e informazioni di base di: {cartella}",
-                    azione, origine="Sara", id_remoto=task_id, scade_il=scade,
+                    azione, origine="Sara", sorgente=sorgente, id_remoto=task_id, scade_il=scade,
                     risultato_dati=lambda: esito)
         with self.blocco:
             if self.controllo.fermato or self.controllo.compito_in_attesa is not None:
@@ -2069,6 +2318,55 @@ class ApplicazioneSRE:
                 time.sleep(attesa)
         threading.Thread(target=ciclo, daemon=True, name="sre-cloud-poll").start()
 
+    def controlla_ponte_una_volta(self) -> int:
+        """Un giro di poll Telefono ponte; ritorna l'attesa prima del prossimo.
+
+        Parallelo e indipendente da Cloudflare: ogni pochi secondi, backoff
+        proprio su errore/429. STOP ferma anche questo polling, come quello
+        Cloudflare. Senza configurazione non parte nessuna richiesta.
+        """
+        if self.controllo.fermato or not self._ponte_configurato():
+            return INTERVALLO_POLL_PONTE_SECONDI
+        try:
+            risposta = self.trasporto_ponte(
+                str(self.collegamento.get("ponte_url", "")),
+                str(self.collegamento.get("ponte_token", "")),
+                PERCORSO_PONTE_COMPITI, "GET", None)
+            self._ponte_ultimo_controllo = datetime.now().strftime("%d/%m/%Y %H:%M:%S")
+            self._ponte_errore = None
+            self._poll_ponte_attesa_secondi = INTERVALLO_POLL_PONTE_SECONDI
+            for compito in _estrai_compiti_ponte(risposta):
+                try:
+                    self._compito_remoto(compito, sorgente="ponte")
+                except Exception:
+                    with self.blocco:
+                        self.controllo.aggiungi_registro(
+                            "Compito Telefono ponte non accettato: formato non valido.")
+                        self._salva_registro()
+        except Exception as errore:
+            codice = getattr(errore, "code", None)
+            if codice == 429:
+                self._ponte_errore = "Telefono ponte chiede di rallentare (429); riprovo tra poco."
+            elif codice in (401, 403):
+                self._ponte_errore = "Token Telefono ponte rifiutato: controlla il token nei Permessi."
+            else:
+                self._ponte_errore = "Telefono ponte non raggiungibile; riprovo da sola."
+            self._poll_ponte_attesa_secondi = min(
+                INTERVALLO_POLL_PONTE_MAX_SECONDI,
+                max(INTERVALLO_POLL_PONTE_SECONDI * 2,
+                    self._poll_ponte_attesa_secondi * 2))
+        return self._poll_ponte_attesa_secondi
+
+    def avvia_poll_ponte(self) -> None:
+        if self._poll_ponte_attivo:
+            return
+        self._poll_ponte_attivo = True
+        def ciclo():
+            while self._poll_ponte_attivo:
+                attesa = self.controlla_ponte_una_volta()
+                time.sleep(attesa)
+        threading.Thread(target=ciclo, daemon=True, name="sre-ponte-poll").start()
+
     def istantanea(self) -> dict:
         with self.blocco:
             compito = self.controllo.compito_in_attesa
@@ -2081,6 +2379,7 @@ class ApplicazioneSRE:
                     "titolo": compito.titolo,
                     "descrizione": compito.descrizione,
                     "origine": compito.origine,
+                    "sorgente": compito.sorgente,
                 },
                 "sistema": stato_sistema(),
                 "cartella": self.cartella_scelta,
@@ -2088,6 +2387,7 @@ class ApplicazioneSRE:
                 "nota_elementi": self.nota_elementi,
                 "registro": self.controllo.registro[-80:],
                 "collegamento": self.stato_collegamento(),
+                "ponte": self.stato_ponte(),
                 "screenshot": dict(self.screenshot_meta) if self.screenshot_png else None,
                 "controllo": self.stato_sessione_controllo(),
                 "tasto_globale": self.stato_tasto_globale(),
@@ -2394,8 +2694,11 @@ class ApplicazioneSRE:
         self.sessione_controllo = None
         with self.blocco:
             if self.screenshot_task_remoto:
-                compito_shot=Compito("Screenshot", "", lambda: "", origine="Sara", id_remoto=self.screenshot_task_remoto)
+                compito_shot=Compito("Screenshot", "", lambda: "", origine="Sara",
+                                     sorgente=self.screenshot_sorgente_remota or "cloudflare",
+                                     id_remoto=self.screenshot_task_remoto)
                 self.screenshot_png=None; self.screenshot_meta={}; self.screenshot_task_remoto=None
+                self.screenshot_sorgente_remota=None
                 self._invia_risultato_remoto(compito_shot, "fermato", None, "Marco ha premuto STOP: screenshot scartato.")
             compito = self.controllo.compito_in_attesa
             self.controllo.stop()
@@ -2549,6 +2852,12 @@ def crea_server(app: ApplicazioneSRE, token: str, coda_scelta_cartella: "queue.Q
                     risultato = app.annulla_ultima_operazione_file()
                 elif percorso.path == "/api/imposta-tasto-globale":
                     risultato = app.imposta_tasto_globale(str(dati.get("combinazione", "")))
+                elif percorso.path == "/api/imposta-ponte":
+                    risultato = app.imposta_ponte(
+                        str(dati.get("ponte_url", dati.get("url", ""))),
+                        str(dati.get("ponte_token", dati.get("token", ""))))
+                elif percorso.path == "/api/prova-ponte":
+                    risultato = app.prova_ponte()
                 elif percorso.path == "/api/riattiva":
                     risultato = app.riattiva()
                 else:
@@ -2939,6 +3248,7 @@ def main() -> int:
     except OSError:
         pass
     app.avvia_poll_cloud()
+    app.avvia_poll_ponte()  # parallelo: senza configurazione non chiama nulla
     threading.Thread(target=app.controlla_aggiornamenti, daemon=True, name="sre-update-check").start()
     token = secrets.token_urlsafe(24)
     coda: queue.Queue = queue.Queue()

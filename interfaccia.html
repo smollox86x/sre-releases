@@ -421,6 +421,8 @@ function tabellaSistema(dati){
 }
 
 let bozzaComandoTesto = "";
+let bozzaPonteUrl = null;   // null = usa l'indirizzo salvato
+let bozzaPonteToken = "";
 function contenutoCassetto(sezione, dati){
   const box = document.createElement("div");
   if(sezione === "pc"){
@@ -540,6 +542,56 @@ function contenutoCassetto(sezione, dati){
     sezione.append(scegli);
     if(coll.errore) sezione.append(el("p", coll.errore, "testo"));
     box.append(sezione);
+    const ponte = dati.ponte || {};
+    const ponteBox = el("div", undefined, "voce-box");
+    ponteBox.append(el("h2", "Telefono ponte"));
+    ponteBox.append(el("p", "Seconda sorgente parallela a Cloudflare: i compiti dal telefono arrivano qui ogni pochi secondi e restano in attesa della tua approvazione; il risultato torna solo al telefono. STOP ferma anche il ponte. Il token resta salvato solo su questo PC e non viene mai mostrato.", "testo"));
+    ponteBox.append(el("p", ponte.configurato
+      ? `✓ Configurato${ponte.ultimo_controllo ? " · ultimo controllo " + ponte.ultimo_controllo : ""}.`
+      : "Non configurato: senza ponte resta solo Cloudflare.", "testo"));
+    if(ponte.errore) ponteBox.append(el("p", `⚠️ ${ponte.errore}`, "testo"));
+    const campoPonteUrl = document.createElement("input");
+    campoPonteUrl.id = "ponteUrl";
+    campoPonteUrl.type = "text";
+    campoPonteUrl.inputMode = "url";
+    campoPonteUrl.autocomplete = "off";
+    campoPonteUrl.placeholder = "Indirizzo ponte, es. 192.168.1.50:8765";
+    campoPonteUrl.value = bozzaPonteUrl !== null ? bozzaPonteUrl : (ponte.url || "");
+    campoPonteUrl.setAttribute("aria-label", "Indirizzo Telefono ponte");
+    campoPonteUrl.addEventListener("input", () => { bozzaPonteUrl = campoPonteUrl.value; });
+    const campoPonteToken = document.createElement("input");
+    campoPonteToken.id = "ponteToken";
+    campoPonteToken.type = "password";
+    campoPonteToken.autocomplete = "off";
+    campoPonteToken.placeholder = ponte.token_salvato
+      ? "Token già salvato: lascia vuoto per tenerlo" : "Token del ponte";
+    campoPonteToken.value = bozzaPonteToken;
+    campoPonteToken.setAttribute("aria-label", "Token Telefono ponte");
+    campoPonteToken.addEventListener("input", () => { bozzaPonteToken = campoPonteToken.value; });
+    const rigaPonteUrl = el("div", undefined, "voce-riga");
+    rigaPonteUrl.append(campoPonteUrl);
+    const rigaPonteToken = el("div", undefined, "voce-riga");
+    rigaPonteToken.append(campoPonteToken);
+    const rigaPonteBottoni = el("div", undefined, "voce-riga");
+    const salvaPonte = el("button", "Salva ponte");
+    salvaPonte.className = "approva";
+    salvaPonte.addEventListener("click", async () => {
+      const urlScritto = campoPonteUrl.value;
+      const tokenScritto = campoPonteToken.value;
+      bozzaPonteToken = "";  // mai tenere il token in pagina dopo il salvataggio
+      const esito = await esegui("/api/imposta-ponte",
+        {ponte_url: urlScritto, ponte_token: tokenScritto});
+      if(esito){
+        bozzaPonteUrl = null;
+        if(datiCorrenti) sostituisciCassetto(sezioneAperta, datiCorrenti);
+      }
+    });
+    const provaPonte = el("button", "Prova ponte");
+    provaPonte.addEventListener("click", () => esegui("/api/prova-ponte"));
+    rigaPonteBottoni.append(salvaPonte, provaPonte);
+    ponteBox.append(rigaPonteUrl, rigaPonteToken, rigaPonteBottoni,
+      el("p", "Salva prima, poi premi Prova ponte. Per scollegare il ponte: svuota l'indirizzo, lascia vuoto il token e premi Salva ponte.", "testo"));
+    box.append(ponteBox);
     const programmiBox = el("div", undefined, "voce-box");
     programmiBox.append(el("h2", "Programmi consentiti"));
     programmiBox.append(el("p", "Solo programmi scelti da te qui. Sara può proporre solo questi, senza percorsi liberi o argomenti; l'avvio richiede sempre Approva.", "testo"));
@@ -723,14 +775,20 @@ const nomiBreviSezione = {
 
 function sostituisciCassetto(sezione, dati){
   const attivo = document.activeElement;
-  if(attivo && attivo.id === "comandoTesto"){
-    // Marco sta scrivendo: il polling stato (5s) non deve ricreare
-    // l'input, altrimenti testo, focus e cursore si perdono.
-    bozzaComandoTesto = attivo.value;
+  if(attivo && ["comandoTesto", "ponteUrl", "ponteToken"].includes(attivo.id)){
+    // Marco sta scrivendo: il polling stato non deve ricreare l'input,
+    // altrimenti testo, focus e cursore si perdono.
+    if(attivo.id === "comandoTesto") bozzaComandoTesto = attivo.value;
+    if(attivo.id === "ponteUrl") bozzaPonteUrl = attivo.value;
+    if(attivo.id === "ponteToken") bozzaPonteToken = attivo.value;
     return;
   }
   const campoVecchio = $("comandoTesto");
   if(campoVecchio) bozzaComandoTesto = campoVecchio.value;
+  const campoPonteUrlVecchio = $("ponteUrl");
+  if(campoPonteUrlVecchio) bozzaPonteUrl = campoPonteUrlVecchio.value;
+  const campoPonteTokenVecchio = $("ponteToken");
+  if(campoPonteTokenVecchio) bozzaPonteToken = campoPonteTokenVecchio.value;
   $("cassettoContenuto").replaceChildren(contenutoCassetto(sezione, dati));
 }
 
@@ -780,12 +838,17 @@ function aggiorna(dati){
   $("stato").classList.toggle("fermata", dati.fermato);
   $("statoTesto").textContent = dati.fermato ? "Fermata con STOP" : "Attiva · azioni approvate";
   const coll=dati.collegamento||{};
-  $("connSara").textContent = coll.accoppiato ? "Collegata" : (coll.codice ? "Codice da confermare" : "Non collegata");
-  $("cloudTesto").textContent = coll.accoppiato ? "Sara collegata" : "Sara non collegata";
+  const ponteDati=dati.ponte||{};
+  $("connSara").textContent = coll.accoppiato ? "Collegata"
+    : (ponteDati.configurato ? "Telefono ponte"
+    : (coll.codice ? "Codice da confermare" : "Non collegata"));
+  $("cloudTesto").textContent = coll.accoppiato ? "Sara collegata"
+    : (ponteDati.configurato ? "Telefono ponte attivo" : "Sara non collegata");
   $("connCompito").textContent = dati.compito ? "1 da valutare" : "Nessuno";
   $("compitoTitolo").textContent = dati.compito ? dati.compito.titolo : "Nessun compito in attesa";
   $("compitoDescrizione").textContent = dati.compito
-    ? dati.compito.descrizione
+    ? dati.compito.descrizione + (dati.compito.sorgente === "ponte"
+        ? "\n📱 Arrivato dal Telefono ponte." : "")
     : (dati.fermato
         ? "Agente fermato. Premi “Riattiva manualmente” per continuare."
         : (dati.aggiornamento && dati.aggiornamento.disponibile
