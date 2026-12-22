@@ -216,6 +216,16 @@ class TestSaraAgente(unittest.TestCase):
         self.assertIn("SRE-precedente.exe", codice)
         self.assertTrue(sara_agente.cartella_risorse().name)
         self.assertFalse(sara_agente.in_exe())
+        # 0.7.4: cartella temporanea PyInstaller senza asset -> riserva.
+        originale = sara_agente.cartella_risorse
+        with tempfile.TemporaryDirectory() as vuota:
+            sara_agente.cartella_risorse = lambda: Path(vuota)
+            try:
+                pagina = sara_agente._leggi_risorsa("interfaccia.html")
+                self.assertIn(b"Sara Radiance Entity", pagina)
+                self.assertEqual(sara_agente._leggi_risorsa("sfondo-sre.jpg"), b"")
+            finally:
+                sara_agente.cartella_risorse = originale
 
     def test_screenshot_remoto_due_approvazioni(self):
         import sara_agente
