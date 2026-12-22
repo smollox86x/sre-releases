@@ -137,10 +137,39 @@
     border-color:#ff8a7a;border-radius:.8cqw}
   .riattiva{font-size:clamp(11px,.82cqw,16px)}
 
-  /* Cassetto dettagli sopra la mappa */
-  .cassetto{left:20.6%;bottom:12.2%;width:51.5%;max-height:43%;z-index:30;display:none}
-  .cassetto.aperto{display:block}
-  .cassetto-testata{display:flex;align-items:center;justify-content:space-between;gap:1cqw}
+  /* Pagina interna professionale sopra la Home luminosa:
+     sidebar sezioni, breadcrumb e pulsante indietro. */
+  .cassetto{left:2.5%;right:2.5%;top:4.5%;bottom:4.5%;z-index:30;display:none;
+    padding:0;overflow:hidden;background:rgba(38,20,8,.985)}
+  .cassetto.aperto{display:grid;grid-template-columns:17% 1fr}
+  .sidebar{display:flex;flex-direction:column;gap:.45cqw;padding:1.1cqw .9cqw;
+    border-right:1px solid rgba(255,184,77,.35);
+    background:linear-gradient(180deg,rgba(66,38,15,.95),rgba(40,22,9,.95))}
+  .sidebar .marchio{font-family:Georgia,serif;font-size:clamp(15px,1.15cqw,23px);
+    color:var(--oro);line-height:1.2;margin-bottom:.2cqw}
+  .sidebar .marchio small{display:block;font-family:inherit;font-size:clamp(9px,.62cqw,12px);
+    color:var(--sabbia);letter-spacing:.14em;text-transform:uppercase;margin-top:.25cqw}
+  .sidebar button{display:flex;align-items:center;gap:.55cqw;text-align:left;
+    background:transparent;border:1px solid transparent;border-radius:.7cqw;
+    padding:.6cqw .7cqw;color:var(--sabbia);font-size:clamp(11px,.85cqw,17px)}
+  .sidebar button:hover{background:rgba(255,184,77,.10)}
+  .sidebar button.attiva{background:linear-gradient(180deg,#7a4a16,#4d2c0d);
+    color:var(--crema);border-color:var(--bordo)}
+  .sidebar .spaziatore{flex:1}
+  .sidebar .versione-lato{color:var(--sabbia);font-size:clamp(10px,.7cqw,14px);
+    border-top:1px dotted rgba(255,184,77,.30);padding-top:.6cqw;line-height:1.5}
+  .pagina-interna{display:flex;flex-direction:column;min-width:0;min-height:0}
+  .cassetto-testata{display:flex;align-items:center;gap:.9cqw;
+    padding:.85cqw 1.2cqw;border-bottom:1px solid rgba(255,184,77,.30);
+    background:rgba(52,30,12,.85)}
+  .btn-indietro{white-space:nowrap}
+  .breadcrumb{color:var(--sabbia);font-size:clamp(11px,.8cqw,16px);white-space:nowrap}
+  .breadcrumb b{color:var(--oro)}
+  .cassetto-testata h2{margin:0;font-size:clamp(15px,1.15cqw,23px);
+    letter-spacing:.04em;text-transform:none;color:var(--crema)}
+  .cassetto-testata .chiudi{margin-left:auto}
+  #cassettoContenuto{overflow:auto;padding:1.1cqw 1.3cqw;min-height:0}
+  .registro{max-height:none}
   .chiudi{border-radius:50%;width:2.2cqw;height:2.2cqw;min-width:30px;min-height:30px;padding:0}
   table{width:100%;border-collapse:collapse;font-size:clamp(11px,.78cqw,15px)}
   th,td{text-align:left;padding:.45cqw .35cqw;border-bottom:1px solid rgba(255,184,77,.18);
@@ -289,12 +318,28 @@
     <dl class="sistema" id="sistema"></dl>
   </section>
 
-  <section class="pannello cassetto" id="cassetto" aria-label="Dettagli">
-    <div class="cassetto-testata">
-      <h2 id="cassettoTitolo">Dettagli</h2>
-      <button class="chiudi" id="btnChiudiCassetto" aria-label="Chiudi dettagli">✕</button>
+  <section class="pannello cassetto" id="cassetto" aria-label="Pagina interna S.R.E.">
+    <nav class="sidebar" aria-label="Sezioni S.R.E.">
+      <div class="marchio">S.R.E.<small>Sara Radiance Entity</small></div>
+      <button data-apri="mappa">✦ Home luminosa</button>
+      <button data-apri="pc">▣ Stato PC</button>
+      <button data-apri="file">▤ File</button>
+      <button data-apri="voce">🎙 Voce</button>
+      <button data-apri="permessi">⚿ Permessi e aggiornamenti</button>
+      <button data-apri="registro">☰ Registro attività</button>
+      <div class="spaziatore"></div>
+      <div class="versione-lato">Versione <span id="versioneLato">—</span><br>
+        Una luce che collega, non comanda.</div>
+    </nav>
+    <div class="pagina-interna">
+      <div class="cassetto-testata">
+        <button class="btn-indietro" id="btnIndietro">← Indietro</button>
+        <span class="breadcrumb">Home › <b id="breadcrumbSezione">Dettagli</b></span>
+        <h2 id="cassettoTitolo">Dettagli</h2>
+        <button class="chiudi" id="btnChiudiCassetto" aria-label="Torna alla Home">✕</button>
+      </div>
+      <div id="cassettoContenuto"></div>
     </div>
-    <div id="cassettoContenuto"></div>
   </section>
 
   <section class="anteprima-shot" id="anteprimaShot" aria-label="Anteprima screenshot">
@@ -593,11 +638,15 @@ function contenutoCassetto(sezione, dati){
 }
 
 const titoliSezione = {
-  pc: "PC · dati veri",
+  pc: "Stato PC · dati veri",
   file: "File · sola lettura",
   voce: "Voce · push-to-talk",
-  permessi: "Permessi, programmi, screenshot e aggiornamenti v0.7.3",
-  registro: "Registro attività reale"
+  permessi: "Permessi e aggiornamenti",
+  registro: "Registro attività"
+};
+const nomiBreviSezione = {
+  pc: "Stato PC", file: "File", voce: "Voce",
+  permessi: "Permessi e aggiornamenti", registro: "Registro attività"
 };
 
 function sostituisciCassetto(sezione, dati){
@@ -615,15 +664,15 @@ function sostituisciCassetto(sezione, dati){
 
 function apriSezione(sezione){
   sezioneAperta = sezione;
-  document.querySelectorAll(".schede button").forEach(bottone =>
-    bottone.classList.toggle("attiva", bottone.dataset.apri === sezione ||
-      (sezione === "mappa" && bottone.dataset.apri === "mappa")));
+  document.querySelectorAll(".schede button, .sidebar button").forEach(bottone =>
+    bottone.classList.toggle("attiva", bottone.dataset.apri === sezione));
   if(sezione === "mappa" || sezione === "compito"){
     $("cassetto").classList.remove("aperto");
     if(sezione === "compito") $("btnApprova").focus({preventScroll:true});
     return;
   }
   $("cassettoTitolo").textContent = titoliSezione[sezione] || "Dettagli";
+  $("breadcrumbSezione").textContent = nomiBreviSezione[sezione] || "Dettagli";
   if(datiCorrenti) sostituisciCassetto(sezione, datiCorrenti);
   $("cassetto").classList.add("aperto");
 }
@@ -648,6 +697,7 @@ function aggiorna(dati){
   }
   mostraErrore("");
   $("versione").textContent = dati.versione;
+  $("versioneLato").textContent = dati.versione;
   $("stato").classList.toggle("fermata", dati.fermato);
   $("statoTesto").textContent = dati.fermato ? "Fermata con STOP" : "Attiva · azioni approvate";
   const coll=dati.collegamento||{};
@@ -917,6 +967,7 @@ async function esegui(percorso, corpoDati=null){
 document.querySelectorAll("[data-apri]").forEach(elemento =>
   elemento.addEventListener("click", () => apriSezione(elemento.dataset.apri)));
 $("btnChiudiCassetto").addEventListener("click", () => apriSezione("mappa"));
+$("btnIndietro").addEventListener("click", () => apriSezione("mappa"));
 $("nodoVoce").addEventListener("click", avviaAscolto);
 $("btnStato").addEventListener("click", () => esegui("/api/proponi-stato"));
 $("btnCartella").addEventListener("click", () => esegui("/api/scegli-cartella"));

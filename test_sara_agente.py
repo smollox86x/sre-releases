@@ -297,7 +297,7 @@ class TestSaraAgente(unittest.TestCase):
         html = Path(__file__).with_name("interfaccia.html").read_text(encoding="utf-8")
         spec = Path(__file__).with_name("SRE.spec").read_text(encoding="utf-8")
         workflow = (Path(__file__).parent / ".github" / "workflows" / "main.yml").read_text(encoding="utf-8")
-        self.assertIn('VERSIONE = "0.7.8"', codice)
+        self.assertIn('VERSIONE = "0.7.9"', codice)
         self.assertIn("def ascolta_voce_vosk", codice)
         self.assertIn("winsound.Beep(880, 180)", codice)
         self.assertIn("modello-voce-it", codice)
@@ -511,6 +511,14 @@ class TestSaraAgente(unittest.TestCase):
             self.assertTrue(percentuali and percentuali[-1] == 100)
             self.assertTrue(any(0 < p < 100 for p in percentuali))
             self.assertTrue(marcatore.exists())
+
+    def test_079_pagina_interna_sidebar_breadcrumb(self):
+        html = Path(__file__).with_name("interfaccia.html").read_text(encoding="utf-8")
+        for atteso in ("sidebar", "breadcrumbSezione", "btnIndietro",
+                       "Home luminosa", "← Indietro", "Home ›",
+                       "Permessi e aggiornamenti"):
+            self.assertIn(atteso, html)
+        self.assertNotIn("aggiornamenti v0.7.3", html)
 
 
 if __name__ == "__main__":
