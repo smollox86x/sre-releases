@@ -1,6 +1,6 @@
-# S.R.E. 0.9.1 — vera app Windows .exe onedir
+# S.R.E. 0.9.2 — vera app Windows .exe onedir
 
-0.9.1: updater con riapertura esplicita dopo installazione e ripiego diretto se l helper muore subito; suono e finestra in primo piano quando S.R.E. aspetta approvazione; scrittura testi lunghi a blocchi affidabile. Per questa versione Marco installa manualmente da SRE-Setup.exe scaricato dalla Release.
+0.9.2: schermata approvazione gia disegnata in primo piano (ridisegno WebView2 forzato, niente minimizza/riapri), poll Telefono ponte da 5 a 2 secondi per comandi piu rapidi (Cloudflare invariato a 15 s, nessun consumo KV in piu). 0.9.1: updater con riapertura esplicita dopo installazione e ripiego diretto se l helper muore subito; suono e finestra in primo piano quando S.R.E. aspetta approvazione; scrittura testi lunghi a blocchi affidabile. Per questa versione Marco installa manualmente da SRE-Setup.exe scaricato dalla Release.
 
 Marco ha chiesto un `.exe` perché ZIP/VBS/HTML nel browser è confusionario.
 

@@ -714,7 +714,7 @@ class TestSaraAgente(unittest.TestCase):
             return {"ok": True}
         with tempfile.TemporaryDirectory() as temporanea:
             app, _ = self._app_ponte(temporanea, trasporto_ponte, trasporto_cloud)
-            self.assertEqual(app.controlla_ponte_una_volta(), 5)
+            self.assertEqual(app.controlla_ponte_una_volta(), 2)
             istantanea = app.istantanea()
             self.assertEqual(istantanea["compito"]["sorgente"], "ponte")
             self.assertIsNotNone(istantanea["ponte"]["ultimo_controllo"])
@@ -741,14 +741,14 @@ class TestSaraAgente(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporanea:
             app, _ = self._app_ponte(temporanea, trasporto_errore)
             attese = [app.controlla_ponte_una_volta() for _ in range(6)]
-            self.assertEqual(attese, [10, 20, 40, 80, 120, 120])
+            self.assertEqual(attese, [4, 8, 16, 32, 64, 120])
             self.assertIn("429", app.istantanea()["ponte"]["errore"])
             with self.assertRaises(RuntimeError):
                 app.prova_ponte()
             # STOP ferma anche il ponte: nessuna nuova richiesta.
             app.stop()
             prima = len(chiamate)
-            self.assertEqual(app.controlla_ponte_una_volta(), 5)
+            self.assertEqual(app.controlla_ponte_una_volta(), 2)
             self.assertEqual(len(chiamate), prima)
             with self.assertRaises(RuntimeError):
                 app.prova_ponte()
@@ -868,9 +868,28 @@ class TestSaraAgente(unittest.TestCase):
         if sara_agente.sys.platform != "win32":
             self.assertFalse(sara_agente.avvisa_approvazione_in_attesa())
 
+    def test_092_ridisegno_approvazione_e_poll_ponte_rapido(self):
+        import sara_agente
+        codice = Path(__file__).with_name("sara_agente.py").read_text(encoding="utf-8")
+        for atteso in ("def _forza_ridisegno_finestra", "RedrawWindow",
+                       "EnumChildWindows", "InvalidateRect", "IsZoomed",
+                       "larghezza + 1", "BringWindowToTop",
+                       "_forza_ridisegno_finestra(hwnd)",
+                       "INTERVALLO_POLL_PONTE_SECONDI = 2"):
+            self.assertIn(atteso, codice)
+        # Niente reload pagina per ridisegnare: stato interfaccia intatto.
+        self.assertNotIn("location.reload", codice)
+        # Poll ponte rapido, Cloudflare invariato (niente consumi KV in piu).
+        self.assertEqual(sara_agente.INTERVALLO_POLL_PONTE_SECONDI, 2)
+        self.assertEqual(sara_agente.INTERVALLO_POLL_SECONDI, 15)
+        # Backoff ponte parte da 4 s e resta limitato.
+        self.assertEqual(sara_agente.INTERVALLO_POLL_PONTE_MAX_SECONDI, 120)
+        if sara_agente.sys.platform != "win32":
+            self.assertFalse(sara_agente.avvisa_approvazione_in_attesa())
+
     def test_090_ui_ponte_api_e_versione(self):
         import sara_agente
-        self.assertEqual(sara_agente.VERSIONE, "0.9.1")
+        self.assertEqual(sara_agente.VERSIONE, "0.9.2")
         html = Path(__file__).with_name("interfaccia.html").read_text(encoding="utf-8")
         for atteso in ("Telefono ponte", 'id = "ponteUrl"', 'id = "ponteToken"',
                        "Salva ponte", "Prova ponte", "/api/imposta-ponte",

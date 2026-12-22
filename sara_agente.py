@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""S.R.E. - Sara Radiance Entity, agente locale personale, versione 0.9.1.
+"""S.R.E. - Sara Radiance Entity, agente locale personale, versione 0.9.2.
 
 Interfaccia HTML/CSS/JS locale sull'immagine calda approvata da Marco,
 servita solo su 127.0.0.1 da Python standard library. I valori veri e
@@ -48,7 +48,7 @@ from typing import Callable, Iterable, Optional
 from urllib.parse import parse_qs, urlparse
 
 
-VERSIONE = "0.9.1"
+VERSIONE = "0.9.2"
 NOME_APP = "S.R.E. — Sara Radiance Entity"
 FRASE_APP = "Una luce che collega, non comanda."
 MAX_ELEMENTI_CARTELLA = 500
@@ -62,7 +62,7 @@ INTERVALLO_POLL_SECONDI = 15
 INTERVALLO_POLL_MAX_SECONDI = 300  # backoff su errore/429 Cloudflare
 # Telefono ponte (0.9.0): seconda sorgente parallela, poll frequente in
 # rete locale/tunnel con backoff proprio; non tocca il ritmo Cloudflare.
-INTERVALLO_POLL_PONTE_SECONDI = 5
+INTERVALLO_POLL_PONTE_SECONDI = 2  # 0.9.2: da 5 a 2 s, latenza ponte quasi azzerata
 INTERVALLO_POLL_PONTE_MAX_SECONDI = 120  # backoff su errore/429 ponte
 PERCORSO_PONTE_COMPITI = "/compiti?destinatario=vapex"
 PERCORSO_PONTE_RISULTATI = "/risultati"
@@ -2949,6 +2949,62 @@ def _scegli_cartella_nativa() -> str:
         radice.destroy()
 
 
+def _forza_ridisegno_finestra(hwnd) -> None:
+    """Forza il ridisegno completo finestra + figli WebView2 (0.9.2).
+
+    Bug 0.9.1: suono ok, ma andando su S.R.E. la schermata non si
+    vedeva finche Marco non riduceva a icona e riapriva: WebView2 non
+    ridisegnava dopo il bring-to-front. Invalidate+RedrawWindow su
+    finestra e figli, piu un nudge di 1 px e ritorno (saltato se
+    massimizzata), equivalgono a quel minimizza/riapri senza farlo fare
+    a Marco. Niente reload: stato interfaccia intatto.
+    """
+    import ctypes
+    from ctypes import wintypes
+    user32 = ctypes.windll.user32
+    RDW_INVALIDATE, RDW_UPDATENOW, RDW_ALLCHILDREN, RDW_ERASE = 0x0001, 0x0100, 0x0080, 0x0004
+    bandiere = RDW_INVALIDATE | RDW_UPDATENOW | RDW_ALLCHILDREN | RDW_ERASE
+    try:
+        user32.InvalidateRect(hwnd, None, True)
+        user32.RedrawWindow(hwnd, None, None, bandiere)
+        # Figli espliciti: il contenuto WebView2 vive in una finestra figlia.
+        procedura = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+        def _figlio(figlio, _extra):
+            try:
+                user32.InvalidateRect(figlio, None, True)
+                user32.RedrawWindow(figlio, None, None, bandiere)
+            except Exception:
+                pass
+            return True
+        user32.EnumChildWindows(hwnd, procedura(_figlio), 0)
+        user32.UpdateWindow(hwnd)
+    except Exception:
+        pass
+    try:
+        if not user32.IsZoomed(hwnd):  # massimizzata: niente nudge
+            rettangolo = wintypes.RECT()
+            if user32.GetWindowRect(hwnd, ctypes.byref(rettangolo)):
+                larghezza = rettangolo.right - rettangolo.left
+                altezza = rettangolo.bottom - rettangolo.top
+                # SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED
+                opzioni = 0x0002 | 0x0004 | 0x0010 | 0x0020
+                user32.SetWindowPos(hwnd, None, 0, 0, larghezza + 1, altezza, opzioni)
+                user32.SetWindowPos(hwnd, None, 0, 0, larghezza, altezza, opzioni)
+                user32.RedrawWindow(hwnd, None, None, bandiere)
+    except Exception:
+        pass
+    # Spinta anche lato pagina: reflow senza reload, stato intatto.
+    finestra = FINESTRA_APP
+    if finestra is not None:
+        def _reflow() -> None:
+            try:
+                finestra.evaluate_js(
+                    "void document.body.offsetHeight;"
+                    "window.dispatchEvent(new Event('resize'));")
+            except Exception:
+                pass
+        threading.Thread(target=_reflow, daemon=True).start()
+
 def mostra_finestra_app() -> None:
     """Riporta in primo piano la finestra S.R.E. gia aperta (mai browser)."""
     finestra = FINESTRA_APP
@@ -2963,15 +3019,25 @@ def mostra_finestra_app() -> None:
             finestra.show()
         except Exception:
             pass
+        if sys.platform == "win32":
+            try:
+                import ctypes
+                hwnd = ctypes.windll.user32.FindWindowW(None, f"{NOME_APP} v{VERSIONE}")
+                if hwnd:
+                    _forza_ridisegno_finestra(hwnd)
+            except Exception:
+                pass
     threading.Thread(target=_mostra, daemon=True).start()
 
 def avvisa_approvazione_in_attesa() -> bool:
-    """Suono + finestra S.R.E. in primo piano con taskbar lampeggiante.
+    """Suono + finestra S.R.E. in primo piano gia disegnata, taskbar lampeggiante.
 
     Marco puo stare guardando altro: senza avviso non capisce che S.R.E.
     aspetta la sua approvazione (0.9.1). Niente toast WinRT: da app non
     impacchettata richiede registrazione AppUserModelID e spesso non
     compare; suono, primo piano e FlashWindowEx sono nativi e affidabili.
+    0.9.2: dopo il primo piano forza il ridisegno WebView2, cosi la
+    schermata Approva si vede subito senza minimizza/riapri.
     """
     if sys.platform != "win32":
         return False
@@ -2981,6 +3047,14 @@ def avvisa_approvazione_in_attesa() -> bool:
         winsound.Beep(1175, 240)
     except Exception:
         pass
+    # Prima pywebview: restore/show nel suo ciclo, poi Win32.
+    finestra = FINESTRA_APP
+    if finestra is not None:
+        for metodo in ("restore", "show"):
+            try:
+                getattr(finestra, metodo)()
+            except Exception:
+                pass
     try:
         import ctypes
         from ctypes import wintypes
@@ -2988,6 +3062,12 @@ def avvisa_approvazione_in_attesa() -> bool:
         hwnd = user32.FindWindowW(None, f"{NOME_APP} v{VERSIONE}")
         if not hwnd:
             return False
+        # SW_RESTORE se ridotta a icona, SW_SHOW altrimenti (non stravolge
+        # una finestra massimizzata).
+        user32.ShowWindow(hwnd, 9 if user32.IsIconic(hwnd) else 5)
+        user32.BringWindowToTop(hwnd)
+        user32.SetForegroundWindow(hwnd)
+        _forza_ridisegno_finestra(hwnd)
         class FLASHWINFO(ctypes.Structure):
             _fields_ = [("cbSize", wintypes.UINT), ("hwnd", wintypes.HWND),
                         ("dwFlags", wintypes.DWORD), ("uCount", wintypes.UINT),
@@ -2995,8 +3075,6 @@ def avvisa_approvazione_in_attesa() -> bool:
         # FLASHW_ALL | FLASHW_TIMERNOFG: lampeggia finche non torna in primo piano.
         info = FLASHWINFO(ctypes.sizeof(FLASHWINFO), hwnd, 0x00000003 | 0x0000000C, 0, 0)
         user32.FlashWindowEx(ctypes.byref(info))
-        user32.ShowWindow(hwnd, 9)  # SW_RESTORE
-        user32.SetForegroundWindow(hwnd)
         return True
     except Exception:
         return False
