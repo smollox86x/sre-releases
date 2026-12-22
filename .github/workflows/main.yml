@@ -84,6 +84,21 @@ jobs:
           Copy-Item $sfondo.FullName, $icona.FullName -Destination . -Force
           Get-ChildItem sfondo-sre.jpg, SRE.ico | Select-Object Name, Length
 
+      - name: Scarica modello voce Vosk italiano piccolo
+        if: steps.release.outputs.esiste == 'false'
+        shell: pwsh
+        run: |
+          Invoke-WebRequest "https://alphacephei.com/vosk/models/vosk-model-small-it-0.22.zip" -OutFile modello-voce.zip
+          Expand-Archive modello-voce.zip -DestinationPath modello-estratto -Force
+          $modello = Get-ChildItem modello-estratto -Directory | Select-Object -First 1
+          if (-not $modello) { throw "Modello Vosk non trovato nello ZIP" }
+          Move-Item $modello.FullName modello-voce-it
+          foreach ($f in @("modello-voce-it\am\final.mdl", "modello-voce-it\conf\model.conf")) {
+            if (-not (Test-Path $f)) { throw "File modello Vosk mancante: $f" }
+          }
+          Get-FileHash modello-voce.zip -Algorithm SHA256
+          Get-ChildItem modello-voce-it -Recurse -File | Measure-Object Length -Sum
+
       - name: Test
         if: steps.release.outputs.esiste == 'false'
         run: python -m unittest -q
@@ -94,7 +109,7 @@ jobs:
         run: |
           python -m PyInstaller --clean --noconfirm SRE.spec
           if ($LASTEXITCODE -ne 0) { throw "PyInstaller non riuscito" }
-          foreach ($f in @("dist\SRE\SRE.exe", "dist\SRE\_internal\interfaccia.html", "dist\SRE\_internal\sfondo-sre.jpg")) {
+          foreach ($f in @("dist\SRE\SRE.exe", "dist\SRE\_internal\interfaccia.html", "dist\SRE\_internal\sfondo-sre.jpg", "dist\SRE\_internal\modello-voce-it\am\final.mdl")) {
             if (-not (Test-Path $f)) { throw "File onedir mancante: $f" }
           }
           if (Test-Path "dist\SRE.exe") { throw "Onefile inatteso: dist\SRE.exe" }
