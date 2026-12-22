@@ -1,0 +1,57 @@
+name: Build SRE.exe
+# Repo pubblico sre-releases: minuti Actions gratuiti.
+# Nessun upload-artifact: gli .exe vanno solo nella Release,
+# quindi non consumano lo spazio artefatti (90%) degli altri repo.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Installa strumenti build
+        run: pip install -r requirements-build.txt
+      - name: Recupera sfondo e icona dalla Release precedente
+        shell: pwsh
+        run: |
+          Invoke-WebRequest "https://github.com/${{ github.repository }}/releases/download/v0.6.2/SRE-Sara-Radiance-Entity-0.6.2.zip" -OutFile precedente.zip
+          Expand-Archive precedente.zip -DestinationPath precedente -Force
+          Copy-Item precedente\sfondo-sre.jpg, precedente\SRE.ico -Destination .
+      - name: Test
+        run: python -m unittest -q
+      - name: Costruisci SRE.exe
+        run: python -m PyInstaller --clean --noconfirm SRE.spec
+      - name: Costruisci installer SRE-Setup.exe
+        shell: pwsh
+        run: |
+          $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+          if (Test-Path $iscc) { & $iscc SRE-Setup.iss } else { Write-Host "Inno Setup assente: solo SRE.exe" }
+      - name: Manifest aggiornamento (hash SRE.exe)
+        shell: pwsh
+        run: |
+          $versione = "${{ github.ref_name }}".TrimStart("v")
+          $hash = (Get-FileHash dist\SRE.exe -Algorithm SHA256).Hash.ToLower()
+          $manifest = @{
+            versione = $versione
+            sha256 = $hash
+            note = "S.R.E. $versione app Windows .exe, finestra propria."
+            pacchetto_url = "https://github.com/${{ github.repository }}/releases/download/${{ github.ref_name }}/SRE.exe"
+          } | ConvertTo-Json
+          Set-Content -Path manifest.json -Value $manifest -Encoding utf8
+          Get-Content manifest.json
+      - name: Pubblica nella Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/SRE.exe
+            dist/SRE-Setup.exe
+            manifest.json
