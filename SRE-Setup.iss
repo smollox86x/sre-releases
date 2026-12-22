@@ -3,7 +3,7 @@
 ; Compilato su Windows / GitHub Actions (Inno Setup preinstallato sui runner).
 #define AppName "S.R.E. - Sara Radiance Entity"
 #ifndef AppVersion
-  #define AppVersion "0.9.7"
+  #define AppVersion "0.9.8"
 #endif
 #define AppExe "SRE.exe"
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""S.R.E. - Sara Radiance Entity, agente locale personale, versione 0.9.7.
+"""S.R.E. - Sara Radiance Entity, agente locale personale, versione 0.9.8.
 
 Interfaccia HTML/CSS/JS locale sull'immagine calda approvata da Marco,
 servita solo su 127.0.0.1 da Python standard library. I valori veri e
@@ -55,7 +55,7 @@ from mini_sara import (AVATAR_MINI_SARA_BASE64, AVATAR_MINI_SARA_PNG_BASE64,
                        PAGINA_MINI_SARA, esegui_overlay_mini_sara)
 
 
-VERSIONE = "0.9.7"
+VERSIONE = "0.9.8"
 NOME_APP = "S.R.E. — Sara Radiance Entity"
 FRASE_APP = "Una luce che collega, non comanda."
 MAX_ELEMENTI_CARTELLA = 500
@@ -2113,6 +2113,7 @@ class ApplicazioneSRE:
             "attiva": bool(sessione), "livello": sessione["livello"] if sessione else 0,
             "secondi_restanti": max(0, sessione["scade_il"] - time.time()) if sessione else 0,
             "approvazione": compito is not None,
+            "compito_titolo": compito.titolo if compito else "",
             "fermato": self.controllo.fermato,
             "posizione_richiesta": dict(RICHIESTA_POSIZIONE_MINI_SARA),
         }

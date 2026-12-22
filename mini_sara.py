@@ -1606,6 +1606,34 @@ def esegui_overlay_mini_sara(indirizzo_stato: str) -> int:
         except Exception:
             pass
 
+    # 0.9.8: approvazione diretta in Mini Sara, stessa decisione sicura
+    # della finestra principale (/api/approva e /api/rifiuta con token
+    # loopback). I pulsanti compaiono solo con un compito in attesa;
+    # la finestra S.R.E. resta disponibile col clic su Sara.
+    def decidi(percorso, messaggio):
+        tela.itemconfig(testo, text=messaggio)
+        tela.itemconfig(finestra_approva, state="hidden")
+        tela.itemconfig(finestra_rifiuta, state="hidden")
+        threading.Thread(target=lambda: _sicuro(percorso, {}),
+                         daemon=True).start()
+
+    bottone_approva = tk.Button(
+        radice, text="✓ Approva",
+        command=lambda: decidi("/api/approva", "Grazie Marco, approvato: vado avanti."),
+        bg="#2e7d32", fg="white", activebackground="#43a047",
+        activeforeground="white", bd=0, relief="flat",
+        font=("Segoe UI", 11, "bold"), cursor="hand2")
+    bottone_rifiuta = tk.Button(
+        radice, text="✕ Rifiuta",
+        command=lambda: decidi("/api/rifiuta", "Va bene Marco, rifiutato: mi fermo."),
+        bg="#6d4c41", fg="white", activebackground="#8d6e63",
+        activeforeground="white", bd=0, relief="flat",
+        font=("Segoe UI", 11, "bold"), cursor="hand2")
+    finestra_approva = tela.create_window(88, 122, window=bottone_approva,
+                                          width=140, height=36, state="hidden")
+    finestra_rifiuta = tela.create_window(242, 122, window=bottone_rifiuta,
+                                          width=140, height=36, state="hidden")
+
     bottone_stop = tk.Button(radice, text="■ STOP", command=premi_stop,
                              bg="#c62828", fg="white", activebackground="#e53935",
                              activeforeground="white", bd=0, relief="flat",
@@ -1660,10 +1688,15 @@ def esegui_overlay_mini_sara(indirizzo_stato: str) -> int:
                     return
                 tela.itemconfig(testo, text=str(stato.get("messaggio") or
                                                 "Sono qui con te, Marco."))
+                in_attesa = bool(stato.get("approvazione"))
                 tela.itemconfig(sotto, text=(
-                    "Marco, serve la tua approvazione in S.R.E."
-                    if stato.get("approvazione")
+                    "Marco, approvi da qui o in S.R.E.?"
+                    if in_attesa
                     else f"Mini Sara · v{stato.get('versione', '')}"))
+                tela.itemconfig(finestra_approva,
+                                state="normal" if in_attesa else "hidden")
+                tela.itemconfig(finestra_rifiuta,
+                                state="normal" if in_attesa else "hidden")
                 tipo = stato.get("tipo") or ""
                 colore = {"approvazione": "#ffcf3f", "errore": "#ff5252",
                           "stop": "#d32f2f"}.get(tipo, "#f5a623")
