@@ -25,7 +25,11 @@ jobs:
         run: |
           Invoke-WebRequest "https://github.com/${{ github.repository }}/releases/download/v0.6.2/SRE-Sara-Radiance-Entity-0.6.2.zip" -OutFile precedente.zip
           Expand-Archive precedente.zip -DestinationPath precedente -Force
-          Copy-Item precedente\sfondo-sre.jpg, precedente\SRE.ico -Destination .
+          $sfondo = Get-ChildItem precedente -Recurse -Filter sfondo-sre.jpg | Select-Object -First 1
+          $icona = Get-ChildItem precedente -Recurse -Filter SRE.ico | Select-Object -First 1
+          if (-not $sfondo -or -not $icona) { throw "Sfondo o icona non trovati nello ZIP precedente" }
+          Copy-Item $sfondo.FullName, $icona.FullName -Destination . -Force
+          Get-ChildItem sfondo-sre.jpg, SRE.ico | Select-Object Name, Length
       - name: Test
         run: python -m unittest -q
       - name: Costruisci SRE.exe
