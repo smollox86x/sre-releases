@@ -1,4 +1,6 @@
-# S.R.E. 0.7.5 — vera app Windows .exe onedir
+# S.R.E. 0.9.1 — vera app Windows .exe onedir
+
+0.9.1: updater con riapertura esplicita dopo installazione e ripiego diretto se l helper muore subito; suono e finestra in primo piano quando S.R.E. aspetta approvazione; scrittura testi lunghi a blocchi affidabile. Per questa versione Marco installa manualmente da SRE-Setup.exe scaricato dalla Release.
 
 Marco ha chiesto un `.exe` perché ZIP/VBS/HTML nel browser è confusionario.
 

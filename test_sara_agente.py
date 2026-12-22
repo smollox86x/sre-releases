@@ -191,20 +191,20 @@ class TestSaraAgente(unittest.TestCase):
             archivio.writestr("interfaccia.html", "<html></html>")
             archivio.writestr("sfondo-sre.jpg", b"\xff\xd8")
         pacchetto = pacchetto_io.getvalue()
-        manifest = {"versione": "0.9.1", "sha256": hashlib.sha256(pacchetto).hexdigest(), "note": "prova"}
+        manifest = {"versione": "9.9.9", "sha256": hashlib.sha256(pacchetto).hexdigest(), "note": "prova"}
         self.assertTrue(controlla_manifest(manifest)["disponibile"])
         with self.assertRaises(ValueError):
             controlla_manifest({**manifest, "pacchetto_url": "https://example.com/pacchetto.zip"})
-        ok = controlla_manifest({**manifest, "pacchetto_url": "https://github.com/smollox86x/sre-releases/releases/download/v0.9.1/SRE.zip"})
+        ok = controlla_manifest({**manifest, "pacchetto_url": "https://github.com/smollox86x/sre-releases/releases/download/v9.9.9/SRE.zip"})
         self.assertTrue(ok["pacchetto_url"].startswith("https://github.com/smollox86x/sre-releases/"))
         with tempfile.TemporaryDirectory() as temporanea:
             base = Path(temporanea); (base / "versions" / "0.6").mkdir(parents=True)
             (base / "current.txt").write_text("0.6")
             destinazione = installa_pacchetto_aggiornamento(pacchetto, manifest, base)
             self.assertTrue((destinazione / "sara_agente.py").exists())
-            self.assertEqual((base / "current.txt").read_text(), "0.9.1")
+            self.assertEqual((base / "current.txt").read_text(), "9.9.9")
             self.assertEqual((base / "previous.txt").read_text(), "0.6")
-            self.assertEqual((base / "pending.txt").read_text(), "0.9.1")
+            self.assertEqual((base / "pending.txt").read_text(), "9.9.9")
             with self.assertRaises(ValueError):
                 installa_pacchetto_aggiornamento(pacchetto + b"x", manifest, base)
 
@@ -834,9 +834,43 @@ class TestSaraAgente(unittest.TestCase):
         finally:
             sara_agente.cattura_screenshot_png = originale
 
+
+    def test_091_scrittura_a_blocchi_e_avviso_approvazione(self):
+        import ctypes, sara_agente
+        esecutore = object.__new__(sara_agente.EsecutoreControlloWindows)
+        esecutore.ctypes = ctypes
+        import ctypes.wintypes as wt; esecutore.wintypes = wt
+        esecutore.fermato = lambda: False
+        chiamate = []
+        class FintoUser32:
+            def SendInput(self, quanti, array, dimensione):
+                chiamate.append(quanti)
+                return quanti
+        esecutore.user32 = FintoUser32()
+        attese = []
+        originale_sleep = sara_agente.time.sleep
+        sara_agente.time.sleep = attese.append
+        try:
+            esecutore._scrivi("x" * 50 + "\nFine è")
+        finally:
+            sara_agente.time.sleep = originale_sleep
+        # Blocchi da 24: 48+48+18 eventi, mai un SendInput per carattere.
+        self.assertEqual(chiamate, [48, 48, 18])
+        self.assertTrue(all(a >= 0.25 for a in attese))
+        codice = Path(__file__).with_name("sara_agente.py").read_text(encoding="utf-8")
+        for atteso in ("def avvisa_approvazione_in_attesa", "FlashWindowEx",
+                       "winsound.Beep", "_avvisa_approvazione(compito)",
+                       "avvio-helper", "riaperta dall helper",
+                       "helper morto subito"):
+            self.assertIn(atteso, codice)
+        self.assertNotIn('"DETACHED_PROCESS", 0))\n        processo', codice)
+        # Fuori Windows l'avviso non esplode.
+        if sara_agente.sys.platform != "win32":
+            self.assertFalse(sara_agente.avvisa_approvazione_in_attesa())
+
     def test_090_ui_ponte_api_e_versione(self):
         import sara_agente
-        self.assertEqual(sara_agente.VERSIONE, "0.9.0")
+        self.assertEqual(sara_agente.VERSIONE, "0.9.1")
         html = Path(__file__).with_name("interfaccia.html").read_text(encoding="utf-8")
         for atteso in ("Telefono ponte", 'id = "ponteUrl"', 'id = "ponteToken"',
                        "Salva ponte", "Prova ponte", "/api/imposta-ponte",

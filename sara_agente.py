@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""S.R.E. - Sara Radiance Entity, agente locale personale, versione 0.9.0.
+"""S.R.E. - Sara Radiance Entity, agente locale personale, versione 0.9.1.
 
 Interfaccia HTML/CSS/JS locale sull'immagine calda approvata da Marco,
 servita solo su 127.0.0.1 da Python standard library. I valori veri e
@@ -48,7 +48,7 @@ from typing import Callable, Iterable, Optional
 from urllib.parse import parse_qs, urlparse
 
 
-VERSIONE = "0.9.0"
+VERSIONE = "0.9.1"
 NOME_APP = "S.R.E. — Sara Radiance Entity"
 FRASE_APP = "Una luce che collega, non comanda."
 MAX_ELEMENTI_CARTELLA = 500
@@ -1388,18 +1388,44 @@ class EsecutoreControlloWindows:
             raise RuntimeError("Input tastiera non riuscito (finestra amministratore/UAC?).")
 
     def _scrivi(self, testo: str):
+        """Scrittura a blocchi con pausa proporzionale (0.9.1).
+
+        Un SendInput per carattere a 12 ms perdeva/duplicava lettere in
+        Blocco note su testi lunghi: la coda input arrivava piu in fretta
+        di quanto l'app la smaltisse. Ora ogni blocco (max 24 caratteri)
+        va in UN solo SendInput con tutti gli eventi premuto/rilasciato,
+        poi una pausa di circa 20 ms a carattere lascia respirare l'app.
+        Niente clipboard: non sovrascrive mai dati di Marco.
+        """
         ctypes = self.ctypes
         _MOUSEINPUT, KEYBDINPUT, INPUT = self._classi_input()
-        for carattere in testo:
+        for inizio in range(0, len(testo), 24):
             self._controlla_stop()
-            if carattere == "\n":
-                self._input_tasto(0x0D); self._input_tasto(0x0D, True); continue
-            for rilascia in (False, True):
-                ingresso = INPUT(); ingresso.type = 1
-                ingresso.u.ki = KEYBDINPUT(0, ord(carattere), 0x0004 | (0x0002 if rilascia else 0), 0, 0)
-                if not self.user32.SendInput(1, ctypes.byref(ingresso), ctypes.sizeof(ingresso)):
-                    raise RuntimeError("Scrittura non riuscita (finestra amministratore/UAC?).")
-            time.sleep(0.012)
+            blocco = testo[inizio:inizio + 24]
+            eventi = []
+            for carattere in blocco:
+                if carattere == "\n":
+                    unita = [(0x0D, 0)]
+                elif carattere == "\r":
+                    continue
+                else:
+                    # Unita UTF-16: gestisce anche caratteri fuori BMP.
+                    unita = [(0, int.from_bytes(
+                        carattere.encode("utf-16-le")[i:i + 2], "little"))
+                        for i in range(0, len(carattere.encode("utf-16-le")), 2)]
+                for vk, scan in unita:
+                    for rilascia in (False, True):
+                        ingresso = INPUT(); ingresso.type = 1
+                        flag = (0x0004 if scan else 0) | (0x0002 if rilascia else 0)
+                        ingresso.u.ki = KEYBDINPUT(vk, scan, flag, 0, 0)
+                        eventi.append(ingresso)
+            if not eventi:
+                continue
+            array = (INPUT * len(eventi))(*eventi)
+            inviati = self.user32.SendInput(len(eventi), array, ctypes.sizeof(INPUT))
+            if inviati != len(eventi):
+                raise RuntimeError("Scrittura non riuscita (finestra amministratore/UAC?).")
+            time.sleep(max(0.25, 0.02 * len(blocco)))
 
     def _percorso_file(self, relativo: str) -> Path:
         if not self.cartella:
@@ -2233,6 +2259,7 @@ class ApplicazioneSRE:
                 compito.azione = azione_approvata
                 self.controllo.proponi(compito)
                 self._salva_registro()
+            self._avvisa_approvazione(compito)
             return
         else:
             cartella_testo = self.collegamento.get("cartella_autorizzata")
@@ -2260,6 +2287,20 @@ class ApplicazioneSRE:
                 return
             self.controllo.proponi(compito)
             self._salva_registro()
+        self._avvisa_approvazione(compito)
+
+    def _avvisa_approvazione(self, compito) -> None:
+        """Avviso immediato + promemoria dopo 25 s se ancora in attesa."""
+        def avvisa():
+            try: avvisa_approvazione_in_attesa()
+            except Exception: pass
+        threading.Timer(0.1, avvisa).start()
+        def promemoria():
+            with self.blocco:
+                ancora = self.controllo.compito_in_attesa is compito
+            if ancora:
+                avvisa()
+        threading.Timer(25, promemoria).start()
 
     def controlla_cloud_una_volta(self) -> int:
         """Un giro di poll; ritorna i secondi da aspettare prima del prossimo.
@@ -2476,7 +2517,7 @@ class ApplicazioneSRE:
             eta = time.time() - float(dati.get("quando_epoch") or 0)
         except (TypeError, ValueError):
             eta = 999999
-        if stato_helper in ("in-attesa", "installazione") or eta < 180:
+        if stato_helper in ("avvio-helper", "in-attesa", "installazione") or eta < 180:
             return {"successo": False, "in_corso": True, "da": da, "a": a,
                     "versione": VERSIONE, "log": cartella_log,
                     "messaggio": (f"Installazione della versione {a} ancora in corso: "
@@ -2924,6 +2965,43 @@ def mostra_finestra_app() -> None:
             pass
     threading.Thread(target=_mostra, daemon=True).start()
 
+def avvisa_approvazione_in_attesa() -> bool:
+    """Suono + finestra S.R.E. in primo piano con taskbar lampeggiante.
+
+    Marco puo stare guardando altro: senza avviso non capisce che S.R.E.
+    aspetta la sua approvazione (0.9.1). Niente toast WinRT: da app non
+    impacchettata richiede registrazione AppUserModelID e spesso non
+    compare; suono, primo piano e FlashWindowEx sono nativi e affidabili.
+    """
+    if sys.platform != "win32":
+        return False
+    try:
+        import winsound
+        winsound.Beep(880, 180)
+        winsound.Beep(1175, 240)
+    except Exception:
+        pass
+    try:
+        import ctypes
+        from ctypes import wintypes
+        user32 = ctypes.windll.user32
+        hwnd = user32.FindWindowW(None, f"{NOME_APP} v{VERSIONE}")
+        if not hwnd:
+            return False
+        class FLASHWINFO(ctypes.Structure):
+            _fields_ = [("cbSize", wintypes.UINT), ("hwnd", wintypes.HWND),
+                        ("dwFlags", wintypes.DWORD), ("uCount", wintypes.UINT),
+                        ("dwTimeout", wintypes.DWORD)]
+        # FLASHW_ALL | FLASHW_TIMERNOFG: lampeggia finche non torna in primo piano.
+        info = FLASHWINFO(ctypes.sizeof(FLASHWINFO), hwnd, 0x00000003 | 0x0000000C, 0, 0)
+        user32.FlashWindowEx(ctypes.byref(info))
+        user32.ShowWindow(hwnd, 9)  # SW_RESTORE
+        user32.SetForegroundWindow(hwnd)
+        return True
+    except Exception:
+        return False
+
+
 def chiudi_finestra_app() -> None:
     """Chiude la finestra in modo pulito: WebView2 rilascia le DLL temporanee
     e PyInstaller rimuove la cartella _MEI senza errore."""
@@ -2969,11 +3047,10 @@ function Internal-Libera([string]$CartellaApp) {
   foreach ($p in (Get-Process -Name msedgewebview2 -ErrorAction SilentlyContinue)) {
     try { if ($p.Path -and $p.Path.StartsWith($CartellaApp, [StringComparison]::OrdinalIgnoreCase)) { return $false } } catch {}
   }
-  if (-not (Test-Path -LiteralPath $internal)) { return $true }
-  foreach ($f in (Get-ChildItem -LiteralPath $internal -Recurse -File -Include *.dll,*.exe,*.pyd -ErrorAction SilentlyContinue)) {
-    try { $fs = [IO.File]::Open($f.FullName, 'Open', 'Read', 'None'); $fs.Close() }
-    catch { return $false }
-  }
+  # 0.9.1: NON aprire ogni DLL con condivisione nessuna: file mappati o
+  # controllati dall'antivirus facevano risultare _internal sempre occupata
+  # e l'helper andava in timeout senza installare. Bastano i processi:
+  # l'installer rinomina exe/_internal aspettando fino a 300 secondi.
   return $true
 }
 function Ripristina-Pendente {
@@ -2993,7 +3070,7 @@ try {
   while ((Get-Date) -lt $limite) {
     $vivo = $false
     foreach ($p in (Get-Process -Name SRE -ErrorAction SilentlyContinue)) {
-      try { if ($p.Path -ieq $ExeAttuale) { $vivo = $true } } catch { $vivo = $true }
+      try { if ($p.Path -ieq $ExeAttuale) { $vivo = $true } } catch {}
     }
     if (-not $vivo) {
       if (-not (Test-Path -LiteralPath $ExeAttuale)) { $libero = $true; break }
@@ -3017,7 +3094,23 @@ try {
   $argomenti = @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/CLOSEAPPLICATIONS',('/DIR="' + $cartellaApp + '"'),('/LOG="' + $Log + '"'))
   $processo = Start-Process -FilePath $Setup -ArgumentList $argomenti -Wait -PassThru
   Scrivi-Log ('Installer terminato, codice uscita ' + $processo.ExitCode + '.')
-  if ($processo.ExitCode -ne 0) { Scrivi-Stato 'fallita' $processo.ExitCode; Ripristina-Pendente; exit $processo.ExitCode }
+  if ($processo.ExitCode -ne 0) {
+    Scrivi-Stato 'fallita' $processo.ExitCode; Ripristina-Pendente
+    # Mai lasciare Marco senza S.R.E.: riapri la versione precedente.
+    if (Test-Path -LiteralPath $ExeAttuale) { Start-Process -FilePath $ExeAttuale }
+    exit $processo.ExitCode
+  }
+  # 0.9.1: riapertura esplicita, non solo affidata alla sezione Run
+  # dell'installer (non si riapriva: 0.8.1->0.9.0 installata a mano).
+  $giaAperta = $false
+  foreach ($p in (Get-Process -Name SRE -ErrorAction SilentlyContinue)) {
+    try { if ($p.Path -ieq $ExeAttuale) { $giaAperta = $true } } catch {}
+  }
+  if (-not $giaAperta) {
+    Start-Process -FilePath $ExeAttuale
+    Scrivi-Log 'S.R.E. riaperta dall helper dopo installazione.'
+    Start-Sleep -Seconds 2
+  }
   Scrivi-Stato 'riuscita' 0
 } catch {
   Scrivi-Log ('Errore helper: ' + $_.Exception.Message)
@@ -3052,16 +3145,50 @@ def avvia_setup_aggiornamento() -> bool:
         helper.write_text(_HELPER_SETUP_PS1, encoding="utf-8")
         log = setup.with_name("installazione.log")
         helper_log = setup.with_name("helper-aggiornamento.log")
+        # Stato scritto PRIMA del lancio: se l'helper muore subito, alla
+        # riapertura si distingue "mai partito" da "ancora al lavoro".
+        stato_helper = setup.with_name("stato-helper.json")
+        try:
+            stato_helper.write_text(json.dumps(
+                {"stato": "avvio-helper", "codice": -1}), encoding="utf-8")
+        except OSError:
+            pass
+        # Niente DETACHED_PROCESS con CREATE_NO_WINDOW: la combinazione
+        # annulla il no-window e il figlio resta senza console.
         bandiere = (getattr(subprocess, "CREATE_NO_WINDOW", 0)
-                    | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
-                    | getattr(subprocess, "DETACHED_PROCESS", 0))
-        subprocess.Popen(
+                    | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0))
+        processo = subprocess.Popen(
             ["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass",
              "-WindowStyle", "Hidden", "-File", str(helper),
              "-Setup", str(applicato),
              "-ExeAttuale", str(Path(sys.executable).resolve()),
              "-Log", str(log), "-HelperLog", str(helper_log),
-             "-Stato", str(setup.with_name("stato-helper.json"))],
+             "-Stato", str(stato_helper)],
+            stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL, cwd=str(Path.home()),
+            env=_ambiente_senza_pyinstaller(), creationflags=bandiere,
+            close_fds=True)
+        # Verifica che l'helper sia davvero partito (stato in-attesa):
+        # se muore subito, ripiego diretto sull'installer, che aspetta
+        # da solo la chiusura rinominando exe/_internal (PrepareToInstall).
+        for _ in range(15):
+            time.sleep(0.2)
+            try:
+                stato = json.loads(stato_helper.read_text(encoding="utf-8")).get("stato")
+            except (OSError, ValueError):
+                stato = ""
+            if stato in ("in-attesa", "installazione", "riuscita"):
+                return True
+            if processo.poll() is not None:
+                break
+        if processo.poll() is None:
+            return True  # vivo ma lento a scrivere lo stato: non duplicare
+        scrivi_registro(["Aggiornamento: helper morto subito, lancio diretto installer."])
+        subprocess.Popen(
+            [str(applicato), "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART",
+             "/CLOSEAPPLICATIONS",
+             f'/DIR="{Path(sys.executable).resolve().parent}"',
+             f'/LOG="{log}"'],
             stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL, cwd=str(Path.home()),
             env=_ambiente_senza_pyinstaller(), creationflags=bandiere,
