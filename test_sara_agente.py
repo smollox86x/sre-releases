@@ -888,7 +888,7 @@ class TestSaraAgente(unittest.TestCase):
 
     def test_090_ui_ponte_api_e_versione(self):
         import sara_agente
-        self.assertEqual(sara_agente.VERSIONE, "0.9.6")
+        self.assertEqual(sara_agente.VERSIONE, "0.9.7")
         html = Path(__file__).with_name("interfaccia.html").read_text(encoding="utf-8")
         for atteso in ("Telefono ponte", 'id = "ponteUrl"', 'id = "ponteToken"',
                        "Salva ponte", "Prova ponte", "/api/imposta-ponte",
@@ -935,7 +935,7 @@ class TestSaraAgente(unittest.TestCase):
 
     def test_094_interfaccia_uguale_anteprima_approvata(self):
         import sara_agente
-        self.assertEqual(sara_agente.VERSIONE, "0.9.6")
+        self.assertEqual(sara_agente.VERSIONE, "0.9.7")
         html = Path(__file__).with_name("interfaccia.html").read_text(encoding="utf-8")
         # Layout anteprima approvata: barra alta, moduli, nucleo S, frase,
         # pannelli inclinati, barra inferiore sempre visibile con STOP.
@@ -976,14 +976,14 @@ class TestSaraAgente(unittest.TestCase):
                        "disco_libero", "disco_percento_usato"):
             self.assertIn(chiave, metriche)
         iss = Path(__file__).with_name("SRE-Setup.iss").read_text(encoding="utf-8")
-        self.assertIn('#define AppVersion "0.9.6"', iss)
+        self.assertIn('#define AppVersion "0.9.7"', iss)
 
 
     def test_095_mini_sara_vera_fumetto_e_ciclo_livello3(self):
         import base64
         import sara_agente
         from mini_sara import AVATAR_MINI_SARA_BASE64, PAGINA_MINI_SARA
-        self.assertEqual(sara_agente.VERSIONE, "0.9.6")
+        self.assertEqual(sara_agente.VERSIONE, "0.9.7")
         # Avatar vero incorporato testo base64: WebP trasparente, niente binari repo.
         avatar = base64.b64decode(AVATAR_MINI_SARA_BASE64, validate=True)
         self.assertTrue(avatar.startswith(b"RIFF") and b"WEBP" in avatar[:16])
@@ -1052,11 +1052,11 @@ class TestSaraAgente(unittest.TestCase):
         html = Path(__file__).with_name("interfaccia.html").read_text(encoding="utf-8")
         self.assertIn("Mini Sara vera a corpo intero", html)
         iss = Path(__file__).with_name("SRE-Setup.iss").read_text(encoding="utf-8")
-        self.assertIn('#define AppVersion "0.9.6"', iss)
+        self.assertIn('#define AppVersion "0.9.7"', iss)
 
     def test_096_mini_sara_non_blocca_mai_sre(self):
         import sara_agente
-        self.assertEqual(sara_agente.VERSIONE, "0.9.6")
+        self.assertEqual(sara_agente.VERSIONE, "0.9.7")
         codice = Path(__file__).with_name("sara_agente.py").read_text(encoding="utf-8")
         mini = Path(__file__).with_name("mini_sara.py").read_text(encoding="utf-8")
         # Regressione blocco 0.9.5: niente seconda finestra WebView2,
@@ -1106,7 +1106,29 @@ class TestSaraAgente(unittest.TestCase):
             sara_agente.INDIRIZZO_MINI_SARA[0] = indirizzo
             sara_agente.MINI_SARA_RIPROVA_DOPO[0] = riprova
         iss = Path(__file__).with_name("SRE-Setup.iss").read_text(encoding="utf-8")
-        self.assertIn('#define AppVersion "0.9.6"', iss)
+        self.assertIn('#define AppVersion "0.9.7"', iss)
+
+
+    def test_097_finestra_app_mai_chrome_silenzioso(self):
+        import sara_agente
+        self.assertEqual(sara_agente.VERSIONE, "0.9.7")
+        codice = Path(__file__).with_name("sara_agente.py").read_text(encoding="utf-8")
+        # Regressione 0.9.6: apertura in Chrome con token in URL.
+        for atteso in ("webview-pulito-", "_messaggio_errore_finestra",
+                       "MAI Chrome silenzioso", "finestra_mostrata",
+                       "--mini-sara-overlay*"):
+            self.assertIn(atteso, codice)
+        # Il ripiego browser resta solo fuori exe (sviluppo).
+        self.assertIn("if in_exe():\n                # 0.9.7: MAI Chrome", codice)
+        # mostra_finestra_app dichiara se la finestra esiste davvero.
+        originale = sara_agente._hwnd_finestra_app
+        try:
+            sara_agente._hwnd_finestra_app = lambda: 0
+            self.assertFalse(sara_agente.mostra_finestra_app())
+        finally:
+            sara_agente._hwnd_finestra_app = originale
+        iss = Path(__file__).with_name("SRE-Setup.iss").read_text(encoding="utf-8")
+        self.assertIn('#define AppVersion "0.9.7"', iss)
 
 
 if __name__ == "__main__":

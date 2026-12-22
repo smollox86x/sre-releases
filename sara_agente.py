@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""S.R.E. - Sara Radiance Entity, agente locale personale, versione 0.9.6.
+"""S.R.E. - Sara Radiance Entity, agente locale personale, versione 0.9.7.
 
 Interfaccia HTML/CSS/JS locale sull'immagine calda approvata da Marco,
 servita solo su 127.0.0.1 da Python standard library. I valori veri e
@@ -55,7 +55,7 @@ from mini_sara import (AVATAR_MINI_SARA_BASE64, AVATAR_MINI_SARA_PNG_BASE64,
                        PAGINA_MINI_SARA, esegui_overlay_mini_sara)
 
 
-VERSIONE = "0.9.6"
+VERSIONE = "0.9.7"
 NOME_APP = "S.R.E. — Sara Radiance Entity"
 FRASE_APP = "Una luce che collega, non comanda."
 MAX_ELEMENTI_CARTELLA = 500
@@ -3089,7 +3089,7 @@ def crea_server(app: ApplicazioneSRE, token: str, coda_scelta_cartella: "queue.Q
                     risultato = app.rollback_manuale()
                 elif percorso.path == "/api/mostra-finestra":
                     risultato = app.istantanea()
-                    mostra_finestra_app()
+                    risultato["finestra_mostrata"] = mostra_finestra_app()
                 elif percorso.path == "/api/mini-sara-sposta":
                     sposta_mini_sara(int(dati.get("dx", 0)), int(dati.get("dy", 0)))
                     risultato = app.stato_mini_sara()
@@ -3228,8 +3228,14 @@ def _sicuro_finestra(finestra, metodo: str) -> None:
     except Exception:
         pass
 
-def mostra_finestra_app() -> None:
-    """Riporta S.R.E. davanti con ShowWindowAsync: mai bloccante (0.9.6)."""
+def mostra_finestra_app() -> bool:
+    """Riporta S.R.E. davanti con ShowWindowAsync: mai bloccante.
+
+    0.9.7: True solo se una finestra vera esiste ed e stata mostrata;
+    False se il processo e residuo senza finestra (icona cliccata dopo
+    aggiornamento): la seconda istanza puo chiedere la chiusura e
+    prendere il suo posto invece di sparire in silenzio.
+    """
     hwnd = _hwnd_finestra_app()
     if hwnd:
         try:
@@ -3238,15 +3244,17 @@ def mostra_finestra_app() -> None:
             user32.ShowWindowAsync(hwnd, 9 if user32.IsIconic(hwnd) else 5)
             user32.BringWindowToTop(hwnd)
             _forza_ridisegno_finestra(hwnd)
-            return
+            return True
         except Exception:
-            pass
+            return False
     finestra = FINESTRA_APP
     if finestra is not None and sys.platform != "win32":
         def _mostra() -> None:
             for metodo in ("restore", "show"):
                 _sicuro_finestra(finestra, metodo)
         threading.Thread(target=_mostra, daemon=True).start()
+        return True
+    return False
 
 def minimizza_finestra_app() -> None:
     """Riduce S.R.E. a icona senza toccare pywebview da altri thread."""
@@ -3462,7 +3470,15 @@ try {
   while ((Get-Date) -lt $limite) {
     $vivo = $false
     foreach ($p in (Get-Process -Name SRE -ErrorAction SilentlyContinue)) {
-      try { if ($p.Path -ieq $ExeAttuale) { $vivo = $true } } catch {}
+      try {
+        if ($p.Path -ieq $ExeAttuale) {
+          # 0.9.7: Mini Sara e lo stesso SRE.exe con --mini-sara-overlay:
+          # non deve tenere bloccato l'aggiornamento ne la riapertura.
+          $cmd = ''
+          try { $cmd = (Get-CimInstance Win32_Process -Filter ("ProcessId=" + $p.Id)).CommandLine } catch {}
+          if ($cmd -notlike '*--mini-sara-overlay*') { $vivo = $true }
+        }
+      } catch {}
     }
     if (-not $vivo) {
       if (-not (Test-Path -LiteralPath $ExeAttuale)) { $libero = $true; break }
@@ -3494,14 +3510,25 @@ try {
   }
   # 0.9.1: riapertura esplicita, non solo affidata alla sezione Run
   # dell'installer (non si riapriva: 0.8.1->0.9.0 installata a mano).
-  $giaAperta = $false
-  foreach ($p in (Get-Process -Name SRE -ErrorAction SilentlyContinue)) {
-    try { if ($p.Path -ieq $ExeAttuale) { $giaAperta = $true } } catch {}
-  }
-  if (-not $giaAperta) {
-    Start-Process -FilePath $ExeAttuale
-    Scrivi-Log 'S.R.E. riaperta dall helper dopo installazione.'
-    Start-Sleep -Seconds 2
+  # 0.9.7: riapertura verificata. Se il processo lanciato muore subito
+  # o resta solo l'overlay Mini Sara, riprova una volta e registra.
+  for ($tentativo = 1; $tentativo -le 2; $tentativo++) {
+    $giaAperta = $false
+    foreach ($p in (Get-Process -Name SRE -ErrorAction SilentlyContinue)) {
+      try {
+        if ($p.Path -ieq $ExeAttuale) {
+          $cmd = ''
+          try { $cmd = (Get-CimInstance Win32_Process -Filter ("ProcessId=" + $p.Id)).CommandLine } catch {}
+          if ($cmd -notlike '*--mini-sara-overlay*') { $giaAperta = $true }
+        }
+      } catch {}
+    }
+    if ($giaAperta) { Scrivi-Log 'S.R.E. risulta aperta dopo installazione.'; break }
+    $proc = Start-Process -FilePath $ExeAttuale -PassThru
+    Scrivi-Log ('S.R.E. riaperta dall helper dopo installazione, tentativo ' + $tentativo + '.')
+    Start-Sleep -Seconds 4
+    if (-not $proc.HasExited) { break }
+    Scrivi-Log ('Processo S.R.E. uscito subito, codice ' + $proc.ExitCode + '.')
   }
   Scrivi-Stato 'riuscita' 0
 } catch {
@@ -3684,38 +3711,91 @@ def riavvia_con_aggiornamento_exe() -> None:
             except OSError:
                 pass
 
+def _messaggio_errore_finestra(dettaglio: str) -> None:
+    """Messaggio chiaro in italiano se WebView2 non parte (0.9.7).
+
+    Mai ripiego silenzioso in Chrome: Marco deve vedere S.R.E. come app
+    oppure un errore comprensibile, non una pagina con token in URL.
+    """
+    testo = ("S.R.E. non e riuscita ad aprire la sua finestra.\n\n"
+             "Non ho aperto Chrome al suo posto. Riprova dall'icona S.R.E.; "
+             "se succede ancora, riavvia il PC e riprova.\n\n"
+             f"Dettaglio tecnico: {dettaglio}")
+    try:
+        scrivi_registro([f"Avvio finestra app fallito: {dettaglio}"])
+    except Exception:
+        pass
+    if sys.platform == "win32":
+        try:
+            import ctypes
+            ctypes.windll.user32.MessageBoxW(0, testo, "S.R.E. - Sara Radiance Entity", 0x10)
+            return
+        except Exception:
+            pass
+    print(testo)
+
+
 def apri_finestra_propria(indirizzo: str) -> bool:
-    """Finestra S.R.E. senza browser (WebView2 via pywebview). True se usata."""
+    """Finestra S.R.E. senza browser (WebView2 via pywebview). True se usata.
+
+    0.9.7: eccezioni mai inghiottite in silenzio. Primo tentativo col
+    profilo WebView2 abituale; se fallisce prima di mostrare la finestra,
+    secondo tentativo con profilo pulito (profilo bloccato/corrotto da un
+    processo residuo era la causa del ripiego in Chrome). Se fallisce
+    anche quello: messaggio chiaro, nessun browser.
+    """
     try:
         import webview
-    except Exception:
+    except Exception as errore:
+        _messaggio_errore_finestra(f"pywebview non disponibile ({type(errore).__name__}: {errore})")
         return False
-    try:
-        global FINESTRA_APP
-        FINESTRA_APP = webview.create_window(
-            f"{NOME_APP} v{VERSIONE}", indirizzo,
-            width=1280, height=800, min_size=(900, 560),
-            background_color="#1a0f08",
-        )
-        # Mini Sara 0.9.6: NESSUNA seconda finestra WebView2 qui.
-        # L'overlay parte solo col Livello 3, in processo separato.
+    global FINESTRA_APP
+    base_profilo = percorso_registro().parent
+    profili = [base_profilo / "webview",
+               base_profilo / f"webview-pulito-{int(time.time())}"]
+    ultimo_errore = ""
+    for indice, profilo in enumerate(profili):
         try:
-            schermo = webview.screens[0]
-            larghezza_schermo, altezza_schermo = int(schermo.width), int(schermo.height)
-        except Exception:
-            larghezza_schermo, altezza_schermo = 1920, 1080
-        LARGHEZZA_SCHERMO[0] = larghezza_schermo
-        POSIZIONE_MINI_SARA[0] = max(0, larghezza_schermo - 330 - 18)
-        POSIZIONE_MINI_SARA[1] = max(0, altezza_schermo - 560 - 58)
-        INDIRIZZO_MINI_SARA[0] = indirizzo.replace("/?", "/api/mini-sara?", 1)
-        icona = cartella_risorse() / "SRE.ico"
-        profilo = percorso_registro().parent / "webview"
-        profilo.mkdir(parents=True, exist_ok=True)
-        webview.start(icon=str(icona) if icona.exists() else None,
-                      storage_path=str(profilo), private_mode=False)
-        return True
-    except Exception:
-        return False
+            FINESTRA_APP = webview.create_window(
+                f"{NOME_APP} v{VERSIONE}", indirizzo,
+                width=1280, height=800, min_size=(900, 560),
+                background_color="#1a0f08",
+            )
+            # Mini Sara: NESSUNA seconda finestra WebView2 qui.
+            # L'overlay parte solo col Livello 3, in processo separato.
+            try:
+                schermo = webview.screens[0]
+                larghezza_schermo, altezza_schermo = int(schermo.width), int(schermo.height)
+            except Exception:
+                larghezza_schermo, altezza_schermo = 1920, 1080
+            LARGHEZZA_SCHERMO[0] = larghezza_schermo
+            POSIZIONE_MINI_SARA[0] = max(0, larghezza_schermo - 330 - 18)
+            POSIZIONE_MINI_SARA[1] = max(0, altezza_schermo - 560 - 58)
+            INDIRIZZO_MINI_SARA[0] = indirizzo.replace("/?", "/api/mini-sara?", 1)
+            icona = cartella_risorse() / "SRE.ico"
+            profilo.mkdir(parents=True, exist_ok=True)
+            inizio = time.time()
+            webview.start(icon=str(icona) if icona.exists() else None,
+                          storage_path=str(profilo), private_mode=False)
+            # Uscita immediata senza errore = finestra mai apparsa:
+            # riprova col profilo pulito invece di dare tutto per fatto.
+            if time.time() - inizio < 2 and indice == 0 and not RIAVVIO_RICHIESTO.is_set():
+                ultimo_errore = "finestra chiusa subito senza errore (profilo WebView2 bloccato?)"
+                try:
+                    scrivi_registro([f"Avvio finestra: {ultimo_errore}; riprovo con profilo pulito."])
+                except Exception:
+                    pass
+                continue
+            return True
+        except Exception as errore:
+            ultimo_errore = f"{type(errore).__name__}: {errore}"
+            try:
+                scrivi_registro([f"Avvio finestra tentativo {indice + 1} fallito: {ultimo_errore}"])
+            except Exception:
+                pass
+            FINESTRA_APP = None
+    _messaggio_errore_finestra(ultimo_errore or "errore sconosciuto")
+    return False
 
 def main() -> int:
     if "--mini-sara-overlay" in sys.argv:
@@ -3766,13 +3846,36 @@ def main() -> int:
                 if in_exe():
                     # Icona desktop cliccata con S.R.E. gia aperta: riporta
                     # la finestra in primo piano, MAI aprire HTML nel browser.
+                    # 0.9.7: se il processo residuo non ha finestra vera
+                    # (dopo aggiornamento/blocco), chiedigli di chiudersi e
+                    # prendi il suo posto con una finestra nuova.
                     base_url, _, query = indirizzo.partition("?")
-                    richiesta = urllib.request.Request(base_url + "api/mostra-finestra?" + query, data=b"{}", method="POST")
-                    richiesta.add_header("Content-Type", "application/json")
-                    try: urllib.request.urlopen(richiesta, timeout=3).read()
-                    except Exception: pass
-                    return 0
-                webbrowser.open(indirizzo); return 0
+                    mostrata = False
+                    try:
+                        richiesta = urllib.request.Request(base_url + "api/mostra-finestra?" + query, data=b"{}", method="POST")
+                        richiesta.add_header("Content-Type", "application/json")
+                        risposta = json.loads(urllib.request.urlopen(richiesta, timeout=3).read() or b"{}")
+                        mostrata = bool(risposta.get("finestra_mostrata"))
+                    except Exception:
+                        mostrata = False
+                    if mostrata:
+                        return 0
+                    try:
+                        richiesta = urllib.request.Request(base_url + "api/chiudi-istanza?" + query, data=b"{}", method="POST")
+                        richiesta.add_header("Content-Type", "application/json")
+                        urllib.request.urlopen(richiesta, timeout=3).read()
+                    except Exception:
+                        pass
+                    for _ in range(40):
+                        time.sleep(0.25)
+                        try:
+                            blocco_istanza.bind((HOST_LOCALE, 47833)); blocco_istanza.listen(1); break
+                        except OSError:
+                            continue
+                    else:
+                        return 0
+                else:
+                    webbrowser.open(indirizzo); return 0
             else:
                 return 0
         except OSError:
@@ -3822,15 +3925,26 @@ def main() -> int:
     threading.Thread(target=servi_scelte, daemon=True, name="sre-scelte").start()
     try:
         if not apri_finestra_propria(indirizzo):
-            # Ripiego: browser predefinito (sviluppo o WebView2 assente).
-            webbrowser.open(indirizzo)
-            while filo.is_alive():
-                time.sleep(0.5)
+            if in_exe():
+                # 0.9.7: MAI Chrome silenzioso con token in URL. Il
+                # messaggio chiaro e gia stato mostrato; uscita pulita
+                # (overlay Mini Sara compreso) cosi l'icona riparte da zero.
+                nascondi_mini_sara()
+            else:
+                # Solo sviluppo: browser predefinito.
+                webbrowser.open(indirizzo)
+                while filo.is_alive():
+                    time.sleep(0.5)
     except KeyboardInterrupt:
         pass
     finally:
+        nascondi_mini_sara()
         server.shutdown()
         server.server_close()
+        try:
+            (percorso_registro().parent / "sessione.txt").unlink(missing_ok=True)
+        except OSError:
+            pass
     if RIAVVIO_RICHIESTO.is_set():
         time.sleep(0.5)  # lascia rilasciare le DLL a WebView2
         riavvia_con_aggiornamento_exe()
