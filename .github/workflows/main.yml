@@ -1,8 +1,8 @@
 name: Build SRE.exe automatica
-# Marco incolla questo file una volta sola in .github/workflows/main.yml.
-# Da lì in poi: Sara carica le sorgenti su main con VERSIONE nuova,
-# GitHub crea da solo tag vX.Y.Z, Release, SRE.exe, SRE-Setup.exe e manifest.
+# Sara carica le sorgenti su main con VERSIONE nuova: GitHub crea da solo
+# tag vX.Y.Z, Release, SRE-Setup.exe (onedir), SRE.zip e manifest.
 # Nessun upload-artifact: non consuma lo spazio artefatti Actions.
+# 0.7.5: onedir, niente cartella temporanea _MEI.
 
 on:
   push:
@@ -88,29 +88,59 @@ jobs:
         if: steps.release.outputs.esiste == 'false'
         run: python -m unittest -q
 
-      - name: Costruisci SRE.exe
+      - name: Costruisci S.R.E. onedir
         if: steps.release.outputs.esiste == 'false'
-        run: python -m PyInstaller --clean --noconfirm SRE.spec
+        shell: pwsh
+        run: |
+          python -m PyInstaller --clean --noconfirm SRE.spec
+          if ($LASTEXITCODE -ne 0) { throw "PyInstaller non riuscito" }
+          foreach ($f in @("dist\SRE\SRE.exe", "dist\SRE\_internal\interfaccia.html", "dist\SRE\_internal\sfondo-sre.jpg")) {
+            if (-not (Test-Path $f)) { throw "File onedir mancante: $f" }
+          }
+          if (Test-Path "dist\SRE.exe") { throw "Onefile inatteso: dist\SRE.exe" }
+          & "dist\SRE\SRE.exe" --prova-avvio
+          if ($LASTEXITCODE -ne 0) { throw "Prova avvio onedir non riuscita" }
+          Compress-Archive -Path "dist\SRE\*" -DestinationPath "SRE.zip" -Force
+          Get-ChildItem "dist\SRE\SRE.exe", "SRE.zip" | Select-Object Name, Length
 
       - name: Costruisci installer SRE-Setup.exe
         if: steps.release.outputs.esiste == 'false'
         shell: pwsh
         run: |
+          $versione = "${{ steps.versione.outputs.versione }}"
           $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
-          if (Test-Path $iscc) { & $iscc SRE-Setup.iss } else { Write-Host "Inno Setup assente: solo SRE.exe" }
+          if (-not (Test-Path $iscc)) { throw "Inno Setup assente sul runner" }
+          & $iscc "/DAppVersion=$versione" SRE-Setup.iss
+          if ($LASTEXITCODE -ne 0) { throw "Inno Setup non riuscito" }
+          if (-not (Test-Path "dist\SRE-Setup.exe")) { throw "SRE-Setup.exe mancante" }
+          Get-ChildItem "dist\SRE-Setup.exe" | Select-Object Name, Length
 
-      - name: Manifest aggiornamento (hash SRE.exe)
+      - name: Prova installazione silenziosa
+        if: steps.release.outputs.esiste == 'false'
+        shell: pwsh
+        run: |
+          $dest = Join-Path $env:RUNNER_TEMP "SRE-prova"
+          $p = Start-Process "dist\SRE-Setup.exe" -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART","/NOLANCIA=1","/DIR=$dest" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "Installazione silenziosa non riuscita: $($p.ExitCode)" }
+          foreach ($f in @("SRE.exe", "_internal\interfaccia.html", "_internal\sfondo-sre.jpg")) {
+            if (-not (Test-Path (Join-Path $dest $f))) { throw "Installato mancante: $f" }
+          }
+          & (Join-Path $dest "SRE.exe") --prova-avvio
+          if ($LASTEXITCODE -ne 0) { throw "Prova avvio installata non riuscita" }
+          Write-Host "Installazione onedir verificata in $dest"
+
+      - name: Manifest aggiornamento (hash SRE-Setup.exe)
         if: steps.release.outputs.esiste == 'false'
         shell: pwsh
         run: |
           $versione = "${{ steps.versione.outputs.versione }}"
           $tag = "${{ steps.versione.outputs.tag }}"
-          $hash = (Get-FileHash dist\SRE.exe -Algorithm SHA256).Hash.ToLower()
+          $hash = (Get-FileHash dist\SRE-Setup.exe -Algorithm SHA256).Hash.ToLower()
           $manifest = @{
             versione = $versione
             sha256 = $hash
-            note = "S.R.E. $versione app Windows .exe, finestra propria."
-            pacchetto_url = "https://github.com/${{ github.repository }}/releases/download/$tag/SRE.exe"
+            note = "S.R.E. $versione onedir: niente errore cartella temporanea, voce Windows isolata."
+            pacchetto_url = "https://github.com/${{ github.repository }}/releases/download/$tag/SRE-Setup.exe"
           } | ConvertTo-Json
           Set-Content -Path manifest.json -Value $manifest -Encoding utf8
           Get-Content manifest.json
@@ -123,8 +153,8 @@ jobs:
           name: S.R.E. ${{ steps.versione.outputs.versione }}
           target_commitish: ${{ github.sha }}
           generate_release_notes: true
-          fail_on_unmatched_files: false
+          fail_on_unmatched_files: true
           files: |
-            dist/SRE.exe
             dist/SRE-Setup.exe
+            SRE.zip
             manifest.json
