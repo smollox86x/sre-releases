@@ -246,10 +246,90 @@
     border-radius:50%;background:var(--ambra);box-shadow:0 0 1.2cqw var(--ambra);
     animation:pulsa-ascolto 1s ease-in-out infinite}
   @keyframes pulsa-ascolto{50%{opacity:.35;transform:scale(.8)}}
+
+  /* ===== 0.9.3 Scena cinematografica approvata da Marco =====
+     Computer del futuro tipo film: nero profondo, globo olografico
+     ambrato rotante, anelli orbitali, pannelli vetro flottanti,
+     flussi dati ciano. Solo grafica: funzioni e dati veri invariati. */
+  :root{--ciano:#57e6ff;--ciano-tenue:rgba(87,230,255,.55);
+    --pannello:rgba(8,14,24,.72);--pannello2:rgba(10,18,30,.78);
+    --bordo:rgba(255,184,77,.55)}
+  html,body{background:#02040a}
+  .palco{background:
+    radial-gradient(ellipse 62% 54% at 46% 44%,rgba(255,150,40,.20),transparent 62%),
+    radial-gradient(ellipse 90% 80% at 50% 110%,rgba(20,90,140,.28),transparent 60%),
+    linear-gradient(180deg,#05070f,#02040a 70%);
+    box-shadow:0 0 90px rgba(0,0,0,.9),inset 0 0 120px rgba(0,0,0,.75)}
+  #scenaFilm{position:absolute;inset:0;width:100%;height:100%;z-index:1;pointer-events:none}
+  .alone-centro{position:absolute;left:46%;top:44%;width:44%;aspect-ratio:1;z-index:2;
+    transform:translate(-50%,-50%);border-radius:50%;pointer-events:none;
+    background:radial-gradient(circle,rgba(255,205,110,.34),rgba(255,140,30,.14) 42%,transparent 68%);
+    animation:alonePulsa 3.2s ease-in-out infinite}
+  @keyframes alonePulsa{50%{opacity:.62;transform:translate(-50%,-50%) scale(1.07)}}
+  .scansione{position:absolute;left:0;right:0;height:14%;z-index:3;pointer-events:none;
+    background:linear-gradient(180deg,transparent,rgba(87,230,255,.10),rgba(87,230,255,.22),transparent);
+    animation:scansioneScorre 7s linear infinite}
+  @keyframes scansioneScorre{0%{top:-16%}100%{top:104%}}
+  .pannello,.barra-sotto,.cassetto,.anteprima-shot{
+    background:linear-gradient(155deg,rgba(16,28,44,.82),rgba(6,10,20,.78));
+    border:1px solid rgba(255,184,77,.50);
+    box-shadow:0 0 0 1px rgba(87,230,255,.14),0 1.2cqw 3cqw rgba(0,0,0,.55),
+      0 0 2.4cqw rgba(255,150,40,.20),inset 0 1px 0 rgba(160,235,255,.28),
+      inset 0 0 3cqw rgba(30,110,170,.14);
+    backdrop-filter:blur(9px) saturate(1.25)}
+  .presenza,.compito-pannello,.sistema-pannello{background:linear-gradient(155deg,rgba(16,28,44,.86),rgba(6,10,20,.82))}
+  @keyframes galleggia{0%,100%{translate:0 0}50%{translate:0 -.45cqw}}
+  @keyframes galleggiaLento{0%,100%{translate:0 -.2cqw}50%{translate:0 .35cqw}}
+  .presenza{animation:galleggiaLento 6.5s ease-in-out infinite}
+  .compito-pannello{animation:galleggia 5.2s ease-in-out infinite}
+  .sistema-pannello{animation:galleggiaLento 7.4s ease-in-out infinite reverse}
+  .pannello h2{color:var(--oro);text-shadow:0 0 12px rgba(255,170,60,.75)}
+  .frase{text-shadow:0 0 22px rgba(255,170,60,.65)}
+  .copertura,.schede,.barra-stato{
+    background:linear-gradient(180deg,rgba(14,24,40,.88),rgba(6,10,20,.85));
+    border-color:rgba(87,230,255,.38);
+    box-shadow:0 0 1.6cqw rgba(30,150,220,.22),inset 0 1px 0 rgba(160,235,255,.30)}
+  .schede button.attiva{background:linear-gradient(180deg,rgba(255,150,40,.55),rgba(120,60,10,.65));
+    box-shadow:inset 0 0 0 1px var(--bordo),0 0 1.4cqw rgba(255,150,40,.55)}
+  .nodo{background:radial-gradient(circle at 50% 32%,rgba(255,210,130,.42),rgba(10,20,36,.88) 74%);
+    border:1px solid rgba(255,217,138,.9);
+    box-shadow:0 0 0 .35cqw rgba(87,230,255,.10),0 0 2.2cqw rgba(255,160,50,.45),
+      inset 0 0 1.6cqw rgba(87,230,255,.18);
+    animation:nodoGalleggia 4.6s ease-in-out infinite}
+  .nodo.file{animation-delay:-1.1s}.nodo.voce{animation-delay:-2s}
+  .nodo.registro{animation-delay:-.6s}.nodo.permessi{animation-delay:-1.7s}
+  .nodo.nodo-compito{animation-delay:-2.6s}
+  @keyframes nodoGalleggia{0%,100%{translate:0 0}50%{translate:0 -.7cqw}}
+  .nodo:hover{box-shadow:0 0 0 .45cqw rgba(87,230,255,.22),0 0 3.2cqw rgba(255,170,60,.85),
+    inset 0 0 2cqw rgba(87,230,255,.30)}
+  .nodo .icona{text-shadow:0 0 14px rgba(255,190,90,.95)}
+  button{background:linear-gradient(180deg,rgba(28,48,74,.92),rgba(12,22,38,.94));
+    border-color:rgba(87,230,255,.42);
+    box-shadow:inset 0 1px 0 rgba(160,235,255,.28),0 0 1cqw rgba(30,150,220,.18)}
+  button:hover:not(:disabled){filter:brightness(1.22);
+    box-shadow:inset 0 1px 0 rgba(190,245,255,.4),0 0 1.8cqw rgba(87,230,255,.45)}
+  .approva{background:linear-gradient(180deg,#b8f7c4,#4fc96e);color:#0c2c16;
+    box-shadow:0 0 2cqw rgba(80,230,140,.55)}
+  .stop{background:linear-gradient(180deg,#ff5a4d,#b42318);color:#fff;
+    box-shadow:0 0 2.6cqw rgba(255,60,40,.75);animation:stopPulsa 2s ease-in-out infinite}
+  @keyframes stopPulsa{50%{box-shadow:0 0 4cqw rgba(255,60,40,1)}}
+  .sidebar{background:linear-gradient(180deg,rgba(14,26,44,.94),rgba(6,10,20,.94));
+    border-right-color:rgba(87,230,255,.30)}
+  .sidebar button.attiva{background:linear-gradient(180deg,rgba(255,150,40,.55),rgba(120,60,10,.65))}
+  .cassetto-testata{background:rgba(12,22,38,.88);border-bottom-color:rgba(87,230,255,.30)}
+  .nota-anteprima{background:rgba(8,14,24,.88);border-color:rgba(87,230,255,.30)}
+  .voce-stato{background:rgba(30,110,170,.14);border-color:rgba(87,230,255,.38)}
+  .voce-riga input{background:rgba(4,10,20,.88);border-color:rgba(87,230,255,.42)}
+  .indicatore-ascolto{background:rgba(10,18,30,.96);
+    box-shadow:0 0 3cqw rgba(255,184,77,.85),0 0 5cqw rgba(87,230,255,.35)}
+  .banner-aggiornamento,.avviso{box-shadow:0 0 3cqw rgba(87,230,255,.35)}
 </style>
 </head>
 <body>
 <div class="palco" id="palco" aria-label="S.R.E. Sara Radiance Entity">
+  <canvas id="scenaFilm" aria-hidden="true"></canvas>
+  <div class="alone-centro" aria-hidden="true"></div>
+  <div class="scansione" aria-hidden="true"></div>
   <div class="copertura copertura-titolo">S.R.E. · Sara Radiance Entity — locale</div>
   <div class="copertura copertura-centro">✦ Locale ✦ Windows</div>
   <nav class="schede" aria-label="Sezioni S.R.E.">
@@ -362,7 +442,7 @@
       <button id="btnChiudiShot">Chiudi anteprima</button>
     </div>
   </section>
-  <div class="nota-anteprima">Immagine approvata come base · valori e controlli sovrapposti sono reali</div>
+  <div class="nota-anteprima">Scena cinematografica approvata da Marco · valori e controlli sono reali</div>
 
   <footer class="barra-sotto">
     <div class="ultimo">
@@ -898,6 +978,7 @@ function normalizzaComando(testo){
 function aggiornaVoceUI(){
   const nodo = $("nodoVoce");
   if(nodo) nodo.classList.toggle("ascolto", statoVoceAscolto);
+  document.body.classList.toggle("sre-ascolto", statoVoceAscolto);
   const stato = $("voceStato");
   if(stato){
     stato.classList.toggle("ascolto", statoVoceAscolto);
@@ -1146,6 +1227,188 @@ chiama("/api/stato").then(aggiorna).catch(errore => mostraErrore(errore.message)
   setTimeout(() => {
     chiama("/api/stato").then(aggiorna).catch(()=>{}).finally(pianificaPoll);
   }, 1000);
+})();
+</script>
+
+<script>
+/* ===== 0.9.3 Scena cinematografica (solo grafica) =====
+   Globo olografico ambrato rotante in 3D, anelli orbitali veloci su
+   assi diversi con satelliti, particelle e flussi dati ciano, raggi,
+   onda vocale. Movimento continuo e ben visibile appena aperta,
+   nessun blocco da movimento ridotto. Pausa quando la finestra e
+   nascosta/minimizzata (visibilitychange) per non consumare la GPU. */
+(function scenaFilm(){
+  const tela = document.getElementById("scenaFilm");
+  if(!tela || !tela.getContext) return;
+  const ctx = tela.getContext("2d");
+  let W = 0, H = 0, t = 0, ultimo = 0, attivo = true;
+  let mouseX = 0, mouseY = 0, paraX = 0, paraY = 0;
+  const stelle = Array.from({length:170}, () => ({
+    x: Math.random(), y: Math.random(),
+    r: .4 + Math.random()*1.5, f: Math.random()*6.28}));
+  const flussi = Array.from({length:46}, () => ({
+    x: Math.random(), y: Math.random(),
+    v: .05 + Math.random()*.16, l: 26 + Math.random()*90}));
+  const particelle = Array.from({length:60}, () => ({
+    a: Math.random()*6.28, d: .55 + Math.random()*.75,
+    s: .25 + Math.random()*.8, r: 1 + Math.random()*2.4}));
+  function misura(){
+    const r = tela.getBoundingClientRect();
+    const scala = Math.min(window.devicePixelRatio || 1, 1.5);
+    W = Math.max(320, Math.round(r.width * scala));
+    H = Math.max(180, Math.round(r.height * scala));
+    if(tela.width !== W || tela.height !== H){ tela.width = W; tela.height = H; }
+  }
+  addEventListener("resize", misura); misura();
+  document.addEventListener("mousemove", e => {
+    mouseX = (e.clientX / Math.max(innerWidth,1) - .5) * 2;
+    mouseY = (e.clientY / Math.max(innerHeight,1) - .5) * 2;
+  });
+  document.addEventListener("visibilitychange", () => {
+    attivo = !document.hidden;
+    if(attivo){ ultimo = 0; requestAnimationFrame(disegna); }
+  });
+  function disegna(ora){
+    if(!attivo) return;
+    if(!ultimo) ultimo = ora;
+    const dt = Math.min((ora - ultimo) / 1000, .05); ultimo = ora;
+    t += dt;
+    paraX += (mouseX - paraX) * .045;
+    paraY += (mouseY - paraY) * .045;
+    ctx.clearRect(0, 0, W, H);
+    const cx = W * .46 + paraX * W * .012;
+    const cy = H * .44 + paraY * H * .016;
+    const R = Math.min(W, H) * .205;
+    // Stelle scintillanti con parallasse
+    for(const s of stelle){
+      ctx.globalAlpha = .3 + .7 * Math.abs(Math.sin(t*2.2 + s.f));
+      ctx.fillStyle = "#cfeeff";
+      ctx.beginPath();
+      ctx.arc(s.x*W - paraX*10*s.r, s.y*H - paraY*8*s.r, s.r, 0, 6.283);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+    // Flussi di dati ciano che scorrono
+    ctx.lineWidth = Math.max(1, W/1400);
+    for(const f of flussi){
+      f.y += f.v * dt; if(f.y > 1.08){ f.y = -.08; f.x = Math.random(); }
+      const x = f.x * W, y = f.y * H;
+      const grad = ctx.createLinearGradient(x, y - f.l, x, y);
+      grad.addColorStop(0, "rgba(87,230,255,0)");
+      grad.addColorStop(1, "rgba(87,230,255,.55)");
+      ctx.strokeStyle = grad;
+      ctx.beginPath(); ctx.moveTo(x, y - f.l); ctx.lineTo(x, y); ctx.stroke();
+      ctx.fillStyle = "rgba(170,245,255,.9)";
+      ctx.beginPath(); ctx.arc(x, y, 1.6, 0, 6.283); ctx.fill();
+    }
+    // Alone del nucleo
+    let g = ctx.createRadialGradient(cx, cy, 0, cx, cy, R*2.5);
+    g.addColorStop(0, "rgba(255,220,150,.85)");
+    g.addColorStop(.28, "rgba(255,170,60,.42)");
+    g.addColorStop(.62, "rgba(255,120,25,.14)");
+    g.addColorStop(1, "rgba(255,110,0,0)");
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.arc(cx, cy, R*2.5, 0, 6.283); ctx.fill();
+    // Globo olografico: meridiani e paralleli ruotanti in 3D
+    ctx.save();
+    ctx.shadowColor = "#ff9500"; ctx.shadowBlur = 14;
+    const rot = t * .85;
+    for(let i = 0; i < 9; i++){
+      const fase = rot + i * Math.PI / 9;
+      const larghezza = Math.abs(Math.cos(fase)) * R;
+      ctx.strokeStyle = `rgba(255,${165 + (i%3)*25},60,${.34 + .5*Math.abs(Math.sin(fase))})`;
+      ctx.lineWidth = Math.max(1, W/1100);
+      ctx.beginPath();
+      ctx.ellipse(cx, cy, Math.max(larghezza, 1), R, 0, 0, 6.283);
+      ctx.stroke();
+    }
+    for(let i = -3; i <= 3; i++){
+      const yy = cy + i * R / 3.6;
+      const rr = R * Math.sqrt(Math.max(0, 1 - (i/3.6)*(i/3.6)));
+      ctx.strokeStyle = "rgba(255,190,90,.42)";
+      ctx.beginPath();
+      ctx.ellipse(cx, yy, rr, rr * .20, 0, 0, 6.283);
+      ctx.stroke();
+    }
+    // Nucleo pulsante
+    const puls = R * (.30 + .035 * Math.sin(t*3.4));
+    g = ctx.createRadialGradient(cx, cy, 0, cx, cy, puls*2.1);
+    g.addColorStop(0, "rgba(255,250,232,1)");
+    g.addColorStop(.35, "rgba(255,205,105,.95)");
+    g.addColorStop(1, "rgba(255,130,25,0)");
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.arc(cx, cy, puls*2.1, 0, 6.283); ctx.fill();
+    ctx.restore();
+    // Anelli orbitali veloci su assi diversi + satelliti luminosi
+    const anelli = [
+      {r:1.42, incl:.34, rot:-.30, vel:1.15, col:"255,180,70"},
+      {r:1.72, incl:.46, rot:.22,  vel:-.85, col:"87,230,255"},
+      {r:2.05, incl:.26, rot:-.55, vel:.62,  col:"255,150,50"},
+      {r:2.42, incl:.55, rot:.48,  vel:-.48, col:"120,220,255"}];
+    for(const a of anelli){
+      ctx.save(); ctx.translate(cx, cy); ctx.rotate(a.rot + Math.sin(t*.6)*.05);
+      ctx.shadowColor = `rgba(${a.col},.9)`; ctx.shadowBlur = 12;
+      ctx.strokeStyle = `rgba(${a.col},.72)`;
+      ctx.lineWidth = Math.max(1.2, W/900);
+      const inizio = t * a.vel;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, R*a.r, R*a.r*a.incl, 0, inizio, inizio + 4.7);
+      ctx.stroke();
+      ctx.strokeStyle = `rgba(${a.col},.28)`;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, R*a.r, R*a.r*a.incl, 0, 0, 6.283);
+      ctx.stroke();
+      for(let s = 0; s < 3; s++){
+        const ang = inizio + s * 2.09;
+        const sx = Math.cos(ang) * R * a.r;
+        const sy = Math.sin(ang) * R * a.r * a.incl;
+        ctx.fillStyle = `rgba(${a.col},1)`;
+        ctx.beginPath(); ctx.arc(sx, sy, Math.max(2.2, W/520), 0, 6.283); ctx.fill();
+      }
+      ctx.restore();
+    }
+    // Particelle collegate al nucleo
+    ctx.shadowBlur = 0;
+    for(const p of particelle){
+      const ang = p.a + t * p.s;
+      const px = cx + Math.cos(ang) * R * p.d * 1.55;
+      const py = cy + Math.sin(ang) * R * p.d * .82;
+      ctx.strokeStyle = "rgba(255,170,70,.13)";
+      ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(px, py); ctx.stroke();
+      ctx.fillStyle = "rgba(255,205,125,.95)";
+      ctx.shadowColor = "#ff9500"; ctx.shadowBlur = 10;
+      ctx.beginPath(); ctx.arc(px, py, p.r, 0, 6.283); ctx.fill();
+      ctx.shadowBlur = 0;
+    }
+    // Raggi di luce rotanti
+    for(let i = 0; i < 3; i++){
+      const ang = t * .5 + i * 2.09;
+      const grad = ctx.createLinearGradient(cx, cy,
+        cx + Math.cos(ang)*R*3.1, cy + Math.sin(ang)*R*1.7);
+      grad.addColorStop(0, "rgba(255,190,90,.30)");
+      grad.addColorStop(1, "rgba(255,190,90,0)");
+      ctx.strokeStyle = grad; ctx.lineWidth = Math.max(2, W/620);
+      ctx.beginPath(); ctx.moveTo(cx, cy);
+      ctx.lineTo(cx + Math.cos(ang)*R*3.1, cy + Math.sin(ang)*R*1.7);
+      ctx.stroke();
+    }
+    // Onda vocale viva sotto il nucleo (piu ampia in ascolto)
+    const inAscolto = document.body.classList.contains("sre-ascolto");
+    const ampiezza = inAscolto ? R*.20 : R*.085;
+    ctx.strokeStyle = inAscolto ? "rgba(140,255,190,.95)" : "rgba(255,200,110,.85)";
+    ctx.lineWidth = Math.max(1.6, W/820);
+    ctx.shadowColor = inAscolto ? "#37e08b" : "#ff9500"; ctx.shadowBlur = 13;
+    ctx.beginPath();
+    for(let i = 0; i <= 90; i++){
+      const px = cx - R*1.25 + i * (R*2.5/90);
+      const py = cy + R*1.52 +
+        Math.sin(i*.52 + t*8.5) * ampiezza * Math.sin(i/90*Math.PI);
+      if(i) ctx.lineTo(px, py); else ctx.moveTo(px, py);
+    }
+    ctx.stroke(); ctx.shadowBlur = 0;
+    requestAnimationFrame(disegna);
+  }
+  requestAnimationFrame(disegna);
 })();
 </script>
 </body>

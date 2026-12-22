@@ -889,7 +889,7 @@ class TestSaraAgente(unittest.TestCase):
 
     def test_090_ui_ponte_api_e_versione(self):
         import sara_agente
-        self.assertEqual(sara_agente.VERSIONE, "0.9.2")
+        self.assertEqual(sara_agente.VERSIONE, "0.9.3")
         html = Path(__file__).with_name("interfaccia.html").read_text(encoding="utf-8")
         for atteso in ("Telefono ponte", 'id = "ponteUrl"', 'id = "ponteToken"',
                        "Salva ponte", "Prova ponte", "/api/imposta-ponte",
@@ -932,6 +932,36 @@ class TestSaraAgente(unittest.TestCase):
             finally:
                 server.shutdown()
                 server.server_close()
+
+
+    def test_093_interfaccia_cinematografica_solo_grafica(self):
+        import sara_agente
+        self.assertEqual(sara_agente.VERSIONE, "0.9.3")
+        html = Path(__file__).with_name("interfaccia.html").read_text(encoding="utf-8")
+        # Scena da film approvata: globo, anelli, satelliti, flussi, onda.
+        for atteso in ("scenaFilm", "alone-centro", "scansione",
+                       "Globo olografico", "Anelli orbitali",
+                       "Flussi di dati ciano", "Onda vocale",
+                       "galleggia", "stopPulsa", "sre-ascolto",
+                       "visibilitychange", "requestAnimationFrame",
+                       "Una luce che collega,", "non comanda",
+                       "Scena cinematografica approvata da Marco"):
+            self.assertIn(atteso, html)
+        # Movimento continuo: niente blocco da movimento ridotto.
+        self.assertNotIn("prefers-reduced-motion", html)
+        # Nessuna risorsa esterna: tutto locale, niente CDN/font remoti.
+        self.assertNotIn("https://", html)
+        self.assertNotIn("http://", html)
+        # Funzioni esistenti intatte: stessi ID e stesse API.
+        for atteso in ("btnApprova", "btnRifiuta", "btnStop", "btnRiattiva",
+                       "btnParla", "comandoTesto", "ponteUrl", "ponteToken",
+                       "/api/approva", "/api/stop", "/api/ascolta-voce",
+                       "/api/imposta-ponte", "/api/aggiorna",
+                       "Telefono ponte", "Controllo completo Sara"):
+            self.assertIn(atteso, html)
+        iss = Path(__file__).with_name("SRE-Setup.iss").read_text(encoding="utf-8")
+        self.assertIn('#define AppVersion "0.9.3"', iss)
+
 
 
 if __name__ == "__main__":
