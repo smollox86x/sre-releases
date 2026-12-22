@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""S.R.E. - Sara Radiance Entity, agente locale personale, versione 0.7.1.
+"""S.R.E. - Sara Radiance Entity, agente locale personale, versione 0.7.2.
 
 Interfaccia HTML/CSS/JS locale sull'immagine calda approvata da Marco,
 servita solo su 127.0.0.1 da Python standard library. I valori veri e
@@ -45,7 +45,7 @@ from typing import Callable, Iterable, Optional
 from urllib.parse import parse_qs, urlparse
 
 
-VERSIONE = "0.7.1"
+VERSIONE = "0.7.2"
 NOME_APP = "S.R.E. — Sara Radiance Entity"
 FRASE_APP = "Una luce che collega, non comanda."
 MAX_ELEMENTI_CARTELLA = 500
@@ -56,6 +56,7 @@ URL_MANIFEST_GITHUB = "https://github.com/smollox86x/sre-releases/releases/lates
 PREFISSO_PACCHETTO_GITHUB = "https://github.com/smollox86x/sre-releases/releases/download/"
 TIPI_COMPITO_SARA = {"stato_pc", "elenco_cartella", "apri_programma", "screenshot"}
 INTERVALLO_POLL_SECONDI = 15
+FINESTRA_APP = None  # finestra pywebview attiva, per riportarla in primo piano
 
 
 def formatta_byte(valore: Optional[int]) -> str:
@@ -1027,6 +1028,9 @@ def crea_server(app: ApplicazioneSRE, token: str, coda_scelta_cartella: "queue.Q
                     risultato = app.aggiorna_approvato()
                 elif percorso.path == "/api/rollback":
                     risultato = app.rollback_manuale()
+                elif percorso.path == "/api/mostra-finestra":
+                    risultato = app.istantanea()
+                    mostra_finestra_app()
                 elif percorso.path == "/api/chiudi-istanza":
                     risultato = app.istantanea()
                     threading.Timer(0.3, lambda: os._exit(0)).start()
@@ -1078,6 +1082,50 @@ def _scegli_cartella_nativa() -> str:
         radice.destroy()
 
 
+def mostra_finestra_app() -> None:
+    """Riporta in primo piano la finestra S.R.E. gia aperta (mai browser)."""
+    finestra = FINESTRA_APP
+    if finestra is None:
+        return
+    def _mostra() -> None:
+        try:
+            finestra.restore()
+        except Exception:
+            pass
+        try:
+            finestra.show()
+        except Exception:
+            pass
+    threading.Thread(target=_mostra, daemon=True).start()
+
+def applica_aggiornamento_pendente_exe() -> bool:
+    """All'avvio exe: se Marco ha chiuso a mano dopo Aggiorna, applica lo swap.
+
+    SRE-nuova.exe esiste solo dopo download con hash verificato dal clic
+    Aggiorna. Sostituisce SRE.exe, conserva SRE-precedente.exe e riparte.
+    True se ha rilanciato la nuova versione (il chiamante deve uscire).
+    """
+    if not in_exe() or os.environ.get("SRE_SWAP_FATTO") == "1":
+        return False
+    attuale = Path(sys.executable).resolve()
+    nuova = attuale.with_name("SRE-nuova.exe")
+    if not nuova.exists() or nuova.stat().st_size < 1024 * 1024:
+        return False
+    try:
+        with nuova.open("rb") as f:
+            if f.read(2) != b"MZ":
+                return False
+        precedente = attuale.with_name("SRE-precedente.exe")
+        if precedente.exists():
+            precedente.replace(attuale.with_name("SRE-precedente-vecchia.exe"))
+        attuale.replace(precedente)
+        nuova.replace(attuale)
+        os.environ["SRE_SWAP_FATTO"] = "1"
+        os.startfile(str(attuale))  # solo Windows, nessun comando shell
+        return True
+    except OSError:
+        return False
+
 def riavvia_con_aggiornamento_exe() -> None:
     """Se c'e SRE-nuova.exe verificata, sostituisce l'eseguibile e riparte.
 
@@ -1107,7 +1155,8 @@ def apri_finestra_propria(indirizzo: str) -> bool:
     except Exception:
         return False
     try:
-        webview.create_window(
+        global FINESTRA_APP
+        FINESTRA_APP = webview.create_window(
             f"{NOME_APP} v{VERSIONE}", indirizzo,
             width=1280, height=800, min_size=(900, 560),
             background_color="#1a0f08",
@@ -1119,6 +1168,8 @@ def apri_finestra_propria(indirizzo: str) -> bool:
         return False
 
 def main() -> int:
+    if applica_aggiornamento_pendente_exe():
+        return 0
     # Istanza singola: seconda apertura riusa la sessione esistente.
     blocco_istanza = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
     try:
@@ -1145,6 +1196,15 @@ def main() -> int:
                 else:
                     return 0
             elif indirizzo.startswith(f"http://{HOST_LOCALE}:"):
+                if in_exe():
+                    # Icona desktop cliccata con S.R.E. gia aperta: riporta
+                    # la finestra in primo piano, MAI aprire HTML nel browser.
+                    base_url, _, query = indirizzo.partition("?")
+                    richiesta = urllib.request.Request(base_url + "api/mostra-finestra?" + query, data=b"{}", method="POST")
+                    richiesta.add_header("Content-Type", "application/json")
+                    try: urllib.request.urlopen(richiesta, timeout=3).read()
+                    except Exception: pass
+                    return 0
                 webbrowser.open(indirizzo); return 0
             else:
                 return 0

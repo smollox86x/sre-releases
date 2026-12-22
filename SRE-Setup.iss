@@ -1,7 +1,7 @@
 ; Inno Setup: SRE-Setup.exe — installa SRE.exe, icona desktop, disinstallazione.
 ; Compilato su Windows / GitHub Actions (Inno Setup preinstallato sui runner).
 #define AppName "S.R.E. - Sara Radiance Entity"
-#define AppVersion "0.7.0"
+#define AppVersion "0.7.2"
 #define AppExe "SRE.exe"
 
 [Setup]
@@ -28,8 +28,15 @@ Name: "desktopicon"; Description: "Crea icona sul desktop"; GroupDescription: "I
 Source: "dist\{#AppExe}"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
-Name: "{autodesktop}\S.R.E. - Sara Radiance Entity"; Filename: "{app}\{#AppExe}"; IconFilename: "{app}\{#AppExe}"; Tasks: desktopicon
+Name: "{autodesktop}\S.R.E. - Sara Radiance Entity"; Filename: "{app}\{#AppExe}"; IconFilename: "{app}\{#AppExe}"; WorkingDir: "{app}"
 Name: "{autoprograms}\S.R.E. - Sara Radiance Entity"; Filename: "{app}\{#AppExe}"
+
+[InstallDelete]
+; Vecchi lanciatori HTML/VBS nella stessa cartella: l'icona deve aprire solo l'exe.
+Type: files; Name: "{app}\Avvia-SRE.vbs"
+Type: files; Name: "{app}\Crea-icona-SRE.vbs"
+Type: files; Name: "{app}\Installa-SRE.vbs"
+Type: files; Name: "{app}\SRE-nuova.exe"
 
 [Run]
 Filename: "{app}\{#AppExe}"; Description: "Avvia S.R.E. ora"; Flags: nowait postinstall skipifsilent
