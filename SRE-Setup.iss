@@ -3,7 +3,7 @@
 ; Compilato su Windows / GitHub Actions (Inno Setup preinstallato sui runner).
 #define AppName "S.R.E. - Sara Radiance Entity"
 #ifndef AppVersion
-  #define AppVersion "0.7.6"
+  #define AppVersion "0.7.7"
 #endif
 #define AppExe "SRE.exe"
 
@@ -58,6 +58,27 @@ begin
   Result := WizardSilent and (ExpandConstant('{param:NOLANCIA|0}') <> '1');
 end;
 
+function RinominaConAttesa(Origine, Destinazione: String): Boolean;
+var
+  Tentativo: Integer;
+begin
+  { La vecchia S.R.E. (updater 0.7.5) lancia il setup mentre e ancora in
+    chiusura: rinominare subito _internal fallisce (DLL WebView2 aperte) e
+    con /SILENT /SUPPRESSMSGBOXES l'installazione si annullava in silenzio
+    restando alla versione vecchia. Aspetta e riprova fino a 60 secondi:
+    il processo vecchio esce da solo entro pochi secondi. }
+  Result := False;
+  for Tentativo := 1 to 120 do
+  begin
+    if RenameFile(Origine, Destinazione) then
+    begin
+      Result := True;
+      Exit;
+    end;
+    Sleep(500);
+  end;
+end;
+
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 var
   ExeVecchio, InternalVecchio: String;
@@ -74,7 +95,7 @@ begin
   if FileExists(ExpandConstant('{app}\SRE.exe')) then
   begin
     DeleteFile(ExeVecchio);
-    if not RenameFile(ExpandConstant('{app}\SRE.exe'), ExeVecchio) then
+    if not RinominaConAttesa(ExpandConstant('{app}\SRE.exe'), ExeVecchio) then
     begin
       Result := 'S.R.E. risulta ancora aperta (anche senza finestra). ' +
         'Chiudila da Gestione attivita, scheda Dettagli, processo SRE.exe, ' +
@@ -85,7 +106,7 @@ begin
   if DirExists(ExpandConstant('{app}\_internal')) then
   begin
     DelTree(InternalVecchio, True, True, True);
-    if not RenameFile(ExpandConstant('{app}\_internal'), InternalVecchio) then
+    if not RinominaConAttesa(ExpandConstant('{app}\_internal'), InternalVecchio) then
     begin
       { Rimetti l'exe al suo posto: installazione non iniziata. }
       RenameFile(ExeVecchio, ExpandConstant('{app}\SRE.exe'));

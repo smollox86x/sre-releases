@@ -428,7 +428,7 @@ function contenutoCassetto(sezione, dati){
       stato,
       riga,
       el("p", "Comandi: «controlla il PC», «scegli cartella», «apri Arduino», «screenshot», «invia screenshot», «approva», «rifiuta», «stop», «riattiva». Ogni compito resta in attesa finché non dici o tocchi Approva; STOP è immediato.", "testo"),
-      el("p", "Privacy: il microfono si apre solo dopo il tuo clic e per una sola frase, mai in ascolto continuo. Il riconoscimento è quello nativo di Windows in italiano, sul Vapex; S.R.E. non registra e non salva audio. La voce di risposta è quella di Windows, non la voce Sara di Muse.", "testo"),
+      el("p", "Privacy: il microfono si apre solo dopo il tuo clic e per una sola frase, mai in ascolto continuo. Il riconoscimento è Vosk italiano offline, sul Vapex; S.R.E. non registra e non salva audio. La voce di risposta è quella di Windows, non la voce Sara di Muse.", "testo"),
       rigaTesto
     );
   }else if(sezione === "permessi"){
@@ -628,7 +628,7 @@ let riconoscimento = null;
 let statoVoceAscolto = false;
 let risposteVocali = true;
 let ultimaTrascrizione = "";
-let statoVoce = "Pronta. Tocca il nodo Voce o «Parla ora»: ascolto una sola frase con la voce Windows italiana.";
+let statoVoce = "Pronta. Tocca il nodo Voce o «Parla ora»: ascolto una sola frase in italiano, offline.";
 
 function normalizzaComando(testo){
   return testo.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "")
@@ -771,13 +771,13 @@ async function avviaAscolto(){
   apriSezione("voce");
   if(statoVoceAscolto) return;
   try{ if("speechSynthesis" in window) speechSynthesis.cancel(); }catch(_){}
-  impostaStatoVoce("Preparo il microfono… parla dopo il bip.", true);
+  impostaStatoVoce(datiCorrenti && datiCorrenti.fermato ? "STOP attivo: preparo il microfono… dopo il bip puoi dire «riattiva»." : "Preparo il microfono… parla dopo il bip.", true);
   try{
     const dati = await chiama("/api/ascolta-voce", "POST", {});
     impostaStatoVoce("Comando ricevuto.");
     if(dati.testo) await gestisciComando(dati.testo);
   }catch(errore){
-    impostaStatoVoce((errore.message || "Voce Windows non disponibile.") + " S.R.E. resta aperta: riprova o scrivi il comando qui sotto.");
+    impostaStatoVoce((errore.message || "Voce non disponibile.") + " S.R.E. resta aperta: riprova o scrivi il comando qui sotto.");
   }finally{
     statoVoceAscolto = false;
     aggiornaVoceUI();

@@ -26,8 +26,7 @@ from sara_agente import (
     elenca_cartella,
     formatta_byte,
     scrivi_registro,
-    stato_sistema,
-)
+    stato_sistema, _livello_rms)
 
 
 class TestSaraAgente(unittest.TestCase):
@@ -109,7 +108,7 @@ class TestSaraAgente(unittest.TestCase):
             self.assertIn("riconoscimento.continuous = false", pagina)
             self.assertIn("speechSynthesis", pagina)
             self.assertNotIn("await if", pagina)
-            self.assertIn("riconoscimento è quello nativo di Windows", pagina)
+            self.assertIn("riconoscimento è Vosk italiano offline", pagina)
             self.assertEqual(pagina.count('id="btnChiudi"'),1)
             self.assertIn('id="btnChiudiCassetto"',pagina)
             self.assertIn("grid-template-columns:minmax(0,1fr) auto auto auto",pagina)
@@ -274,6 +273,11 @@ class TestSaraAgente(unittest.TestCase):
         self.assertIn("PrepareToInstall", iss)
         self.assertIn("SRE-vecchia-in-uso.exe", iss)
         self.assertIn("_internal-vecchio", iss)
+        # Transizione 0.7.5->0.7.6: updater vecchio lancia setup mentre
+        # S.R.E. e in chiusura; rinomina immediata _internal falliva e
+        # /SUPPRESSMSGBOXES annullava in silenzio. Serve attesa+riprova.
+        self.assertIn("RinominaConAttesa", iss)
+        self.assertIn("Sleep(500)", iss)
         # Voce 0.7.6: niente chiusura veloce dell'ascolto.
         self.assertIn("BabbleTimeout = [TimeSpan]::Zero", codice)
         self.assertIn("InitialSilenceTimeout = [TimeSpan]::FromSeconds(10)", codice)
@@ -287,6 +291,25 @@ class TestSaraAgente(unittest.TestCase):
         self.assertIn("function sostituisciCassetto", html)
         self.assertIn('attivo.id === "comandoTesto"', html)
 
+
+    def test_077_voce_vosk_stop_registro(self):
+        codice = Path(__file__).with_name("sara_agente.py").read_text(encoding="utf-8")
+        html = Path(__file__).with_name("interfaccia.html").read_text(encoding="utf-8")
+        spec = Path(__file__).with_name("SRE.spec").read_text(encoding="utf-8")
+        workflow = (Path(__file__).parent / ".github" / "workflows" / "main.yml").read_text(encoding="utf-8")
+        self.assertIn('VERSIONE = "0.7.7"', codice)
+        self.assertIn("def ascolta_voce_vosk", codice)
+        self.assertIn("winsound.Beep(880, 180)", codice)
+        self.assertIn("modello-voce-it", codice)
+        self.assertIn("collect_all(\"vosk\")", spec)
+        self.assertIn("vosk-model-small-it-0.22.zip", workflow)
+        # STOP non blocca ascolto (serve per dire riattiva) ma e' chiaro in UI.
+        self.assertIn("STOP attivo: preparo il microfono", html)
+        self.assertIn("puoi dire «riattiva»", codice)
+        # Esiti voce nel Registro visibile, non solo registro.log.
+        self.assertIn("Voce: ascolto avviato", codice)
+        self.assertIn('self.controllo.aggiungi_registro(f"Voce: {errore}")', codice)
+        self.assertGreater(_livello_rms(b"\x00\x10" * 100), 0)
 
     def test_ottimizzazione_kv_dedup_stop_backoff(self):
         # Dedup programmi + STOP ferma poll + backoff 429 (limite KV gratuito).
