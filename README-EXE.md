@@ -1,4 +1,4 @@
-# S.R.E. 0.7.0 — vera app Windows .exe
+# S.R.E. 0.7.1 — vera app Windows .exe
 
 Marco ha chiesto un `.exe` perché ZIP/VBS/HTML nel browser è confusionario.
 
@@ -33,7 +33,7 @@ L'ambiente di Sara è Linux: PyInstaller **non** può creare un .exe Windows da 
 
 ## Prova sul Vapex (checklist)
 
-1. Installa `SRE-Setup.exe`, apri dall'icona: finestra propria v0.7.0, grafica approvata.
+1. Installa `SRE-Setup.exe`, apri dall'icona: finestra propria v0.7.1, grafica approvata.
 2. Stato PC, aggiungi programma consentito e aprilo, screenshot locale → Invia a Sara.
 3. Nodo Voce: verifica riconoscimento e risposte vocali in WebView2.
 4. Chiudi S.R.E. e riapri dall'icona; seconda apertura non duplica.

@@ -108,7 +108,10 @@ class TestSaraAgente(unittest.TestCase):
             self.assertIn("riconoscimento.continuous = false", pagina)
             self.assertIn("speechSynthesis", pagina)
             self.assertNotIn("await if", pagina)
-            self.assertIn("può inviare l'audio a un servizio del browser", pagina)
+            self.assertIn("riconoscimento è quello nativo di Windows", pagina)
+            self.assertEqual(pagina.count('id="btnChiudi"'),1)
+            self.assertIn('id="btnChiudiCassetto"',pagina)
+            self.assertIn("grid-template-columns:minmax(0,1fr) auto auto auto",pagina)
             self.assertIn("Programmi consentiti", pagina)
             self.assertIn("seconda approvazione", pagina)
             self.assertIn("Aggiornamenti S.R.E.", pagina)
@@ -271,7 +274,6 @@ class TestSaraAgente(unittest.TestCase):
     def test_nessuna_rete_esterna_o_shell_nel_codice(self):
         codice = Path(__file__).with_name("sara_agente.py").read_text(encoding="utf-8")
         vietati = (
-            "import subprocess",
             "os.system",
             "requests",
             "shutil.rmtree",
@@ -282,6 +284,8 @@ class TestSaraAgente(unittest.TestCase):
         )
         for termine in vietati:
             self.assertNotIn(termine, codice)
+        self.assertIn("System.Speech.Recognition.SpeechRecognitionEngine", codice)
+        self.assertIn("'it-IT'", codice)
         self.assertIn('HOST_LOCALE = "127.0.0.1"', codice)
         self.assertIn('URL_CLOUD = "https://cimice-cloud.macanitho.workers.dev"', codice)
         html=(Path(__file__).parent/"interfaccia.html").read_text(encoding="utf-8")

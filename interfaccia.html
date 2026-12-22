@@ -111,7 +111,7 @@
 
   /* Barra inferiore reale: copre evento e STOP di esempio */
   .barra-sotto{position:absolute;left:.75%;right:.75%;top:86.15%;height:9.55%;z-index:18;
-    display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:1cqw;align-items:center;
+    display:grid;grid-template-columns:minmax(0,1fr) auto auto auto;gap:1cqw;align-items:center;
     background:rgba(35,18,7,.97);border:1px solid var(--bordo);border-radius:1cqw;
     padding:.65cqw 1cqw;backdrop-filter:blur(5px)}
   .ultimo{min-width:0}
@@ -120,7 +120,7 @@
   .ultimo div{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
     font-size:clamp(11px,.82cqw,16px)}
   .stop{background:linear-gradient(180deg,#f04438,#b42318);color:white;
-    font-size:clamp(17px,1.35cqw,26px);letter-spacing:.14em;padding:.75cqw 1.6cqw;
+    font-size:clamp(12px,.9cqw,17px);letter-spacing:.1em;padding:.55cqw 1cqw;white-space:nowrap;
     border-color:#ff8a7a;border-radius:.8cqw}
   .riattiva{font-size:clamp(11px,.82cqw,16px)}
 
@@ -210,7 +210,7 @@
 
   <div class="barra-stato" id="stato">
     <span><span class="punto">●</span> <span id="statoTesto">Attiva · azioni approvate</span></span>
-    <small>v<span id="versione">0.7.0</span> · <span id="cloudTesto">Sara non collegata</span></small>
+    <small>v<span id="versione">0.7.1</span> · <span id="cloudTesto">Sara non collegata</span></small>
   </div>
 
   <div class="avviso" id="avviso" role="alert"></div>
@@ -275,7 +275,7 @@
   <section class="pannello cassetto" id="cassetto" aria-label="Dettagli">
     <div class="cassetto-testata">
       <h2 id="cassettoTitolo">Dettagli</h2>
-      <button class="chiudi" id="btnChiudi" aria-label="Chiudi dettagli">✕</button>
+      <button class="chiudi" id="btnChiudiCassetto" aria-label="Chiudi dettagli">✕</button>
     </div>
     <div id="cassettoContenuto"></div>
   </section>
@@ -424,7 +424,7 @@ function contenutoCassetto(sezione, dati){
       stato,
       riga,
       el("p", "Comandi: «controlla il PC», «scegli cartella», «apri Arduino», «screenshot», «invia screenshot», «approva», «rifiuta», «stop», «riattiva». Ogni compito resta in attesa finché non dici o tocchi Approva; STOP è immediato.", "testo"),
-      el("p", "Privacy: il microfono si apre solo dopo il tuo clic e per una sola frase, mai in ascolto continuo. Il riconoscimento vocale del browser può inviare l'audio a un servizio del browser per trascriverlo; S.R.E. non registra e non salva audio. La voce di risposta è quella del browser, non la voce Sara di Muse.", "testo"),
+      el("p", "Privacy: il microfono si apre solo dopo il tuo clic e per una sola frase, mai in ascolto continuo. Il riconoscimento è quello nativo di Windows in italiano, sul Vapex; S.R.E. non registra e non salva audio. La voce di risposta è quella di Windows, non la voce Sara di Muse.", "testo"),
       rigaTesto
     );
   }else if(sezione === "permessi"){
@@ -540,7 +540,7 @@ const titoliSezione = {
   pc: "PC · dati veri",
   file: "File · sola lettura",
   voce: "Voce · push-to-talk",
-  permessi: "Permessi, programmi, screenshot e aggiornamenti v0.7.0",
+  permessi: "Permessi, programmi, screenshot e aggiornamenti v0.7.1",
   registro: "Registro attività reale"
 };
 
@@ -607,14 +607,12 @@ function aggiorna(dati){
 
 
 const RiconoscimentoVocale = window.SpeechRecognition || window.webkitSpeechRecognition;
-const riconoscimentoSupportato = Boolean(RiconoscimentoVocale);
+const riconoscimentoSupportato = true; // backend Windows nativo
 let riconoscimento = null;
 let statoVoceAscolto = false;
 let risposteVocali = true;
 let ultimaTrascrizione = "";
-let statoVoce = riconoscimentoSupportato
-  ? "Pronta. Tocca il nodo Voce o «Parla ora»: ascolto una sola frase."
-  : "Riconoscimento vocale non disponibile in questa finestra. Scrivi il comando qui sotto: tutto il resto funziona uguale.";
+let statoVoce = "Pronta. Tocca il nodo Voce o «Parla ora»: ascolto una sola frase con la voce Windows italiana.";
 
 function normalizzaComando(testo){
   return testo.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "")
@@ -751,13 +749,19 @@ async function gestisciComando(testoOriginale){
   parla("Non ho capito. Prova controlla il PC, scegli cartella, approva, rifiuta, stop o riattiva.");
 }
 
-function avviaAscolto(){
+async function avviaAscolto(){
   apriSezione("voce");
-  if(!riconoscimentoSupportato){
-    impostaStatoVoce("Riconoscimento vocale non disponibile in questa finestra. Scrivi il comando qui sotto: tutto il resto funziona uguale.");
-    return;
-  }
   if(statoVoceAscolto) return;
+  if("speechSynthesis" in window) speechSynthesis.cancel();
+  impostaStatoVoce("Ti ascolto… di' un comando.", true);
+  try{
+    const dati = await chiama("/api/ascolta-voce", "POST", {});
+    impostaStatoVoce("Comando ricevuto.");
+    if(dati.testo) await gestisciComando(dati.testo);
+  }catch(errore){
+    impostaStatoVoce(errore.message || "Voce Windows non disponibile. Scrivi il comando qui sotto.");
+  }
+  return;
   if("speechSynthesis" in window) speechSynthesis.cancel();
   riconoscimento = new RiconoscimentoVocale();
   riconoscimento.lang = "it-IT";
@@ -823,7 +827,7 @@ async function esegui(percorso, corpoDati=null){
 
 document.querySelectorAll("[data-apri]").forEach(elemento =>
   elemento.addEventListener("click", () => apriSezione(elemento.dataset.apri)));
-$("btnChiudi").addEventListener("click", () => apriSezione("mappa"));
+$("btnChiudiCassetto").addEventListener("click", () => apriSezione("mappa"));
 $("nodoVoce").addEventListener("click", avviaAscolto);
 $("btnStato").addEventListener("click", () => esegui("/api/proponi-stato"));
 $("btnCartella").addEventListener("click", () => esegui("/api/scegli-cartella"));

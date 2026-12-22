@@ -4,7 +4,7 @@ Agente locale Sara per il PC Windows di Marco.
 
 > **Una luce che collega, non comanda.**
 
-**Versione:** 0.7.0 (app Windows .exe, vedi README-EXE.md)  
+**Versione:** 0.7.1 (app Windows .exe, vedi README-EXE.md)  
 **Stato:** v0.5 collegamento Sara provato sul Vapex. La v0.6 è un'app installabile una tantum con icona desktop, avvio senza finestra nera, aggiornamenti approvati da Marco con backup/rollback, programmi consentiti e screenshot con doppia approvazione.
 
 ## Correzione v0.6.3
@@ -39,7 +39,7 @@ Agente locale Sara per il PC Windows di Marco.
 - Risposte vocali italiane con la sintesi del browser, voce femminile se disponibile. Non è la voce Sara di Muse. Puoi disattivarle con l'interruttore **Risposte vocali**.
 - Se il browser non supporta il riconoscimento o neghi il microfono, S.R.E. spiega il problema in italiano e offre il campo per scrivere lo stesso comando.
 - L'interfaccia è costruita **sull'immagine calda approvata** (`sfondo-sre.jpg`, inclusa nel pacchetto, nessuna risorsa esterna): luce ambrata centrale, nodi collegati, Cimice e tramonto come nell'anteprima scelta da Marco.
-- Sopra l'immagine ci sono **zone interattive reali**: nodi **PC / File / Voce / Permessi / Registro**, nodo **Compito in attesa**, schede superiori, pannello compito con **Approva/Rifiuta**, stato del sistema, ultimo evento e grande **STOP**.
+- Sopra l'immagine ci sono **zone interattive reali**: nodi **PC / File / Voce / Permessi / Registro**, nodo **Compito in attesa**, schede superiori, pannello compito con **Approva/Rifiuta**, stato del sistema, ultimo evento e pulsante **STOP** normale.
 - I valori disegnati nell'anteprima (compito di esempio, percentuali, data e ora) **non sono dati veri**: sono coperti dai pannelli reali sovrapposti, che mostrano compito vero, stato PC vero, registro vero e stato reale dell'agente. Una nota in basso lo dichiara: «Immagine approvata come base · valori e controlli sovrapposti sono reali».
 - I nodi aprono un cassetto con i dettagli veri: stato PC completo, elenco cartella in sola lettura, permessi, registro; il nodo Voce avvia l'ascolto push-to-talk di una sola frase.
 - Layout 16:9 responsive: il palcoscenico mantiene le proporzioni dell'immagine a qualsiasi finestra, i testi vanno a capo o scorrono nei pannelli invece di tagliarsi.
@@ -53,7 +53,7 @@ Agente locale Sara per il PC Windows di Marco.
 - Permette di scegliere **una cartella** con il selettore di Windows e, solo dopo approvazione, ne elenca il primo livello: nome, tipo, dimensione dei file e data di modifica.
 - Mostra il compito in attesa con pulsanti **Approva** e **Rifiuta**.
 - Tiene un registro locale delle azioni e mostra l'ultimo evento reale.
-- Grande pulsante **STOP**: annulla il compito in attesa e blocca nuove azioni finché Marco non riattiva manualmente.
+- Pulsante **STOP**: annulla il compito in attesa e blocca nuove azioni finché Marco non riattiva manualmente.
 
 ## Limiti onesti e protezioni
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""S.R.E. - Sara Radiance Entity, agente locale personale, versione 0.7.0.
+"""S.R.E. - Sara Radiance Entity, agente locale personale, versione 0.7.1.
 
 Interfaccia HTML/CSS/JS locale sull'immagine calda approvata da Marco,
 servita solo su 127.0.0.1 da Python standard library. I valori veri e
@@ -11,7 +11,7 @@ esempio dell'anteprima. Protezioni:
 - nessuna cancellazione o modifica dei file dell'utente;
 - ogni compito richiede approvazione esplicita;
 - pulsante STOP che blocca le azioni;
-- voce push-to-talk nel browser: microfono solo dopo clic, una frase.
+- voce push-to-talk Windows nativa: microfono solo dopo clic, una frase in italiano.
 """
 
 from __future__ import annotations
@@ -33,6 +33,7 @@ import platform
 import queue
 import secrets
 import shutil
+import subprocess
 import sys
 import threading
 import webbrowser
@@ -44,7 +45,7 @@ from typing import Callable, Iterable, Optional
 from urllib.parse import parse_qs, urlparse
 
 
-VERSIONE = "0.7.0"
+VERSIONE = "0.7.1"
 NOME_APP = "S.R.E. — Sara Radiance Entity"
 FRASE_APP = "Una luce che collega, non comanda."
 MAX_ELEMENTI_CARTELLA = 500
@@ -424,6 +425,33 @@ def installa_pacchetto_aggiornamento(pacchetto: bytes, manifest: dict, base: Opt
     (base / "pending.txt").write_text(info["versione"], encoding="utf-8")
     (base / "current.txt").write_text(info["versione"], encoding="utf-8")
     return destinazione
+
+
+def ascolta_voce_windows(timeout_secondi: int = 10) -> str:
+    """Una frase col riconoscimento vocale nativo Windows (it-IT), push-to-talk.
+    Script PowerShell fisso, nessun input utente, nessun audio salvato."""
+    if platform.system() != "Windows":
+        raise RuntimeError("Voce nativa disponibile solo su Windows: scrivi il comando.")
+    script = (
+        "Add-Type -AssemblyName System.Speech; "
+        "$c = [System.Globalization.CultureInfo]::new('it-IT'); "
+        "$r = [System.Speech.Recognition.SpeechRecognitionEngine]::new($c); "
+        "$r.LoadGrammar([System.Speech.Recognition.DictationGrammar]::new()); "
+        "$r.SetInputToDefaultAudioDevice(); "
+        f"$x = $r.Recognize([TimeSpan]::FromSeconds({int(timeout_secondi)})); "
+        "if ($null -eq $x) { exit 2 }; [Console]::Out.Write($x.Text)")
+    try:
+        esito = subprocess.run(["powershell.exe","-NoProfile","-NonInteractive","-Command",script],
+            capture_output=True, text=True, timeout=timeout_secondi+15,
+            creationflags=getattr(subprocess,"CREATE_NO_WINDOW",0))
+    except (OSError, subprocess.TimeoutExpired) as errore:
+        raise RuntimeError("Non riesco ad aprire il microfono Windows. Controlla le cuffie o scrivi il comando.") from errore
+    testo=(esito.stdout or "").strip()
+    if esito.returncode==2 or not testo:
+        raise RuntimeError("Non ho sentito nulla. Tocca «Parla ora» e riprova vicino al microfono.")
+    if esito.returncode!=0:
+        raise RuntimeError("Riconoscimento vocale Windows italiano non disponibile. Controlla Impostazioni > Ora e lingua > Voce, oppure scrivi il comando.")
+    return testo
 
 
 class ApplicazioneSRE:
@@ -1005,6 +1033,8 @@ def crea_server(app: ApplicazioneSRE, token: str, coda_scelta_cartella: "queue.Q
                 elif percorso.path == "/api/riavvia":
                     risultato = app.istantanea()
                     threading.Timer(0.6, riavvia_con_aggiornamento_exe).start()
+                elif percorso.path == "/api/ascolta-voce":
+                    risultato = {"testo": ascolta_voce_windows(), **app.istantanea()}
                 elif percorso.path == "/api/riattiva":
                     risultato = app.riattiva()
                 else:
