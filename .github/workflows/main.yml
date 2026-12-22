@@ -136,7 +136,10 @@ jobs:
         shell: pwsh
         run: |
           $dest = Join-Path $env:RUNNER_TEMP "SRE-prova"
-          $p = Start-Process "dist\SRE-Setup.exe" -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART","/NOLANCIA=1","/DIR=$dest" -Wait -PassThru
+          $log = Join-Path $env:RUNNER_TEMP "SRE-installazione-prova.log"
+          $argomenti = @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/CLOSEAPPLICATIONS','/NOLANCIA=1',("/DIR=" + $dest),('/LOG="' + $log + '"'))
+          $p = Start-Process "dist\SRE-Setup.exe" -ArgumentList $argomenti -Wait -PassThru
+          if (-not (Test-Path $log)) { throw "Log installer silenzioso mancante" }
           if ($p.ExitCode -ne 0) { throw "Installazione silenziosa non riuscita: $($p.ExitCode)" }
           foreach ($f in @("SRE.exe", "_internal\interfaccia.html", "_internal\sfondo-sre.jpg")) {
             if (-not (Test-Path (Join-Path $dest $f))) { throw "Installato mancante: $f" }
