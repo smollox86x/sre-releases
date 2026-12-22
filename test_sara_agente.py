@@ -888,7 +888,7 @@ class TestSaraAgente(unittest.TestCase):
 
     def test_090_ui_ponte_api_e_versione(self):
         import sara_agente
-        self.assertEqual(sara_agente.VERSIONE, "0.9.8")
+        self.assertEqual(sara_agente.VERSIONE, "0.9.9")
         html = Path(__file__).with_name("interfaccia.html").read_text(encoding="utf-8")
         for atteso in ("Telefono ponte", 'id = "ponteUrl"', 'id = "ponteToken"',
                        "Salva ponte", "Prova ponte", "/api/imposta-ponte",
@@ -935,7 +935,7 @@ class TestSaraAgente(unittest.TestCase):
 
     def test_094_interfaccia_uguale_anteprima_approvata(self):
         import sara_agente
-        self.assertEqual(sara_agente.VERSIONE, "0.9.8")
+        self.assertEqual(sara_agente.VERSIONE, "0.9.9")
         html = Path(__file__).with_name("interfaccia.html").read_text(encoding="utf-8")
         # Layout anteprima approvata: barra alta, moduli, nucleo S, frase,
         # pannelli inclinati, barra inferiore sempre visibile con STOP.
@@ -976,14 +976,14 @@ class TestSaraAgente(unittest.TestCase):
                        "disco_libero", "disco_percento_usato"):
             self.assertIn(chiave, metriche)
         iss = Path(__file__).with_name("SRE-Setup.iss").read_text(encoding="utf-8")
-        self.assertIn('#define AppVersion "0.9.8"', iss)
+        self.assertIn('#define AppVersion "0.9.9"', iss)
 
 
     def test_095_mini_sara_vera_fumetto_e_ciclo_livello3(self):
         import base64
         import sara_agente
         from mini_sara import AVATAR_MINI_SARA_BASE64, PAGINA_MINI_SARA
-        self.assertEqual(sara_agente.VERSIONE, "0.9.8")
+        self.assertEqual(sara_agente.VERSIONE, "0.9.9")
         # Avatar vero incorporato testo base64: WebP trasparente, niente binari repo.
         avatar = base64.b64decode(AVATAR_MINI_SARA_BASE64, validate=True)
         self.assertTrue(avatar.startswith(b"RIFF") and b"WEBP" in avatar[:16])
@@ -1052,11 +1052,11 @@ class TestSaraAgente(unittest.TestCase):
         html = Path(__file__).with_name("interfaccia.html").read_text(encoding="utf-8")
         self.assertIn("Mini Sara vera a corpo intero", html)
         iss = Path(__file__).with_name("SRE-Setup.iss").read_text(encoding="utf-8")
-        self.assertIn('#define AppVersion "0.9.8"', iss)
+        self.assertIn('#define AppVersion "0.9.9"', iss)
 
     def test_096_mini_sara_non_blocca_mai_sre(self):
         import sara_agente
-        self.assertEqual(sara_agente.VERSIONE, "0.9.8")
+        self.assertEqual(sara_agente.VERSIONE, "0.9.9")
         codice = Path(__file__).with_name("sara_agente.py").read_text(encoding="utf-8")
         mini = Path(__file__).with_name("mini_sara.py").read_text(encoding="utf-8")
         # Regressione blocco 0.9.5: niente seconda finestra WebView2,
@@ -1106,12 +1106,12 @@ class TestSaraAgente(unittest.TestCase):
             sara_agente.INDIRIZZO_MINI_SARA[0] = indirizzo
             sara_agente.MINI_SARA_RIPROVA_DOPO[0] = riprova
         iss = Path(__file__).with_name("SRE-Setup.iss").read_text(encoding="utf-8")
-        self.assertIn('#define AppVersion "0.9.8"', iss)
+        self.assertIn('#define AppVersion "0.9.9"', iss)
 
 
     def test_097_finestra_app_mai_chrome_silenzioso(self):
         import sara_agente
-        self.assertEqual(sara_agente.VERSIONE, "0.9.8")
+        self.assertEqual(sara_agente.VERSIONE, "0.9.9")
         codice = Path(__file__).with_name("sara_agente.py").read_text(encoding="utf-8")
         # Regressione 0.9.6: apertura in Chrome con token in URL.
         for atteso in ("webview-pulito-", "_messaggio_errore_finestra",
@@ -1128,18 +1128,71 @@ class TestSaraAgente(unittest.TestCase):
         finally:
             sara_agente._hwnd_finestra_app = originale
         iss = Path(__file__).with_name("SRE-Setup.iss").read_text(encoding="utf-8")
-        self.assertIn('#define AppVersion "0.9.8"', iss)
+        self.assertIn('#define AppVersion "0.9.9"', iss)
 
 
     def test_098_approvazione_in_mini_sara(self):
         import sara_agente
-        self.assertEqual(sara_agente.VERSIONE, "0.9.8")
+        self.assertEqual(sara_agente.VERSIONE, "0.9.9")
         mini = Path(__file__).with_name("mini_sara.py").read_text(encoding="utf-8")
         for atteso in ("✓ Approva", "✕ Rifiuta", '"/api/approva"',
                        '"/api/rifiuta"', "finestra_approva", "finestra_rifiuta"):
             self.assertIn(atteso, mini)
         codice = Path(__file__).with_name("sara_agente.py").read_text(encoding="utf-8")
         self.assertIn('"compito_titolo"', codice)
+
+    def test_099_approvazione_solo_mini_sara_senza_aprire_app(self):
+        import sara_agente
+        self.assertEqual(sara_agente.VERSIONE, "0.9.9")
+        codice = Path(__file__).with_name("sara_agente.py").read_text(encoding="utf-8")
+        # La finestra principale si apre solo fuori dal ramo solo_mini.
+        self.assertIn("def avvisa_approvazione_in_attesa(solo_mini: bool = False)", codice)
+        self.assertIn("if not solo_mini:", codice)
+        self.assertIn("solo_mini=self._mini_sara_in_primo_piano()", codice)
+        self.assertIn("def mini_sara_attiva()", codice)
+        # Clic su Sara resta l'unico modo per aprire S.R.E. da Mini.
+        mini = Path(__file__).with_name("mini_sara.py").read_text(encoding="utf-8")
+        self.assertIn('"/api/mostra-finestra"', mini)
+        self.assertIn("approvi da qui?", mini)
+        # Mini dinamica: respiro, battito occhi, saltellino, anello, hover.
+        for atteso in ("palpebre", "saltellino", "respiro", "scintille",
+                       'anim["hover"]', 'anim["premuta"]', "after(50"):
+            self.assertIn(atteso, mini)
+        originali = {nome: getattr(sara_agente, nome) for nome in
+                     ("mini_sara_attiva", "avvisa_approvazione_in_attesa",
+                      "sposta_mini_per_approvazione", "mostra_mini_sara",
+                      "minimizza_finestra_app")}
+        chiamate = []
+        try:
+            sara_agente.avvisa_approvazione_in_attesa = (
+                lambda solo_mini=False: chiamate.append(solo_mini) or True)
+            sara_agente.sposta_mini_per_approvazione = (
+                lambda: chiamate.append("sposta"))
+            sara_agente.mostra_mini_sara = lambda: None
+            sara_agente.minimizza_finestra_app = lambda: None
+            with tempfile.TemporaryDirectory() as temporanea:
+                app = ApplicazioneSRE(Path(temporanea) / "collegamento.json",
+                                      lambda *a, **k: {"ok": True},
+                                      trasporto_ponte=lambda *a, **k: {"compiti": []})
+                app.avvia_sessione_controllo(3, 15, True)
+                time.sleep(0.4); chiamate.clear()  # timer di test precedenti
+                # Mini attiva: solo fumetto, niente apertura/spostamento.
+                sara_agente.mini_sara_attiva = lambda: True
+                app._avvisa_approvazione(object())
+                time.sleep(0.35)
+                self.assertEqual(chiamate, [True])
+                self.assertIn("resto solo io", app.stato_mini_sara()["messaggio"])
+                # Mini guasta/chiusa: fallback finestra principale.
+                chiamate.clear()
+                sara_agente.mini_sara_attiva = lambda: False
+                app._avvisa_approvazione(object())
+                time.sleep(0.35)
+                self.assertEqual(chiamate, ["sposta", False])
+        finally:
+            for nome, funzione in originali.items():
+                setattr(sara_agente, nome, funzione)
+        iss = Path(__file__).with_name("SRE-Setup.iss").read_text(encoding="utf-8")
+        self.assertIn('#define AppVersion "0.9.9"', iss)
 
 
 if __name__ == "__main__":

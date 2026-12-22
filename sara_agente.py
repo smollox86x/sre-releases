@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""S.R.E. - Sara Radiance Entity, agente locale personale, versione 0.9.8.
+"""S.R.E. - Sara Radiance Entity, agente locale personale, versione 0.9.9.
 
 Interfaccia HTML/CSS/JS locale sull'immagine calda approvata da Marco,
 servita solo su 127.0.0.1 da Python standard library. I valori veri e
@@ -18,6 +18,10 @@ esempio dell'anteprima. Protezioni:
   icona e l'avatar vero di Sara a corpo intero resta sempre in primo piano,
   col fumetto che racconta azioni, approvazioni, STOP ed errori. Dal 0.9.6
   Mini vive in un processo separato: non puo bloccare S.R.E. ne le azioni.
+- 0.9.9: con Mini Sara attiva l'approvazione resta solo nel suo fumetto
+  (Approva/Rifiuta): la finestra principale NON viene aperta ne portata
+  davanti; solo suono e lampeggio discreto in taskbar. Senza Mini attiva
+  resta il fallback: finestra principale davanti come prima.
 """
 
 from __future__ import annotations
@@ -55,7 +59,7 @@ from mini_sara import (AVATAR_MINI_SARA_BASE64, AVATAR_MINI_SARA_PNG_BASE64,
                        PAGINA_MINI_SARA, esegui_overlay_mini_sara)
 
 
-VERSIONE = "0.9.8"
+VERSIONE = "0.9.9"
 NOME_APP = "S.R.E. — Sara Radiance Entity"
 FRASE_APP = "Una luce che collega, non comanda."
 MAX_ELEMENTI_CARTELLA = 500
@@ -2481,14 +2485,39 @@ class ApplicazioneSRE:
             self._salva_registro()
         self._avvisa_approvazione(compito)
 
+    def _mini_sara_in_primo_piano(self) -> bool:
+        """Mini visibile E processo overlay vivo: decide da sola."""
+        with self._blocco_mini_sara:
+            visibile = bool(self._mini_sara.get("visibile"))
+        return visibile and mini_sara_attiva()
+
     def _avvisa_approvazione(self, compito) -> None:
-        """Avviso immediato + promemoria dopo 25 s se ancora in attesa."""
-        self.aggiorna_mini_sara(
-            "Marco, serve la tua approvazione: te la mostro davanti, "
-            "Mini Sara non la copre.", "approvazione")
-        sposta_mini_per_approvazione()
+        """Avviso immediato + promemoria dopo 25 s se ancora in attesa.
+
+        0.9.9 (richiesta Marco): se Mini Sara e attiva resta SOLO lei in
+        primo piano col fumetto Approva/Rifiuta; la finestra principale
+        non viene aperta ne portata davanti, solo suono e lampeggio
+        discreto in taskbar. Clic su Sara la apre solo se Marco vuole.
+        Se Mini non e attiva (overlay guasto/chiuso), fallback sicuro:
+        finestra principale davanti come prima, Mini spostata a sinistra
+        per non coprire Approva/Rifiuta.
+        """
+        solo_mini = self._mini_sara_in_primo_piano()
+        if solo_mini:
+            self.aggiorna_mini_sara(
+                "Marco, serve la tua approvazione: approvi da qui, "
+                "resto solo io.", "approvazione")
+        else:
+            self.aggiorna_mini_sara(
+                "Marco, serve la tua approvazione: te la mostro davanti, "
+                "Mini Sara non la copre.", "approvazione")
+            sposta_mini_per_approvazione()
         def avvisa():
-            try: avvisa_approvazione_in_attesa()
+            try:
+                # Rivaluta al momento dell'avviso: se Mini muore nel
+                # frattempo si torna al fallback finestra principale.
+                avvisa_approvazione_in_attesa(
+                    solo_mini=self._mini_sara_in_primo_piano())
             except Exception: pass
         threading.Timer(0.1, avvisa).start()
         def promemoria():
@@ -3272,6 +3301,15 @@ def minimizza_finestra_app() -> None:
         threading.Thread(target=lambda: _sicuro_finestra(finestra, "minimize"),
                          daemon=True).start()
 
+def mini_sara_attiva() -> bool:
+    """True solo se il processo overlay Mini Sara e vivo."""
+    with BLOCCO_PROCESSO_MINI_SARA:
+        processo = PROCESSO_MINI_SARA
+    try:
+        return processo is not None and processo.poll() is None
+    except Exception:
+        return False
+
 def mostra_mini_sara() -> None:
     """Avvia Mini Sara in processo separato; ritorna subito, sempre.
 
@@ -3358,8 +3396,8 @@ def ripristina_posizione_mini_sara() -> None:
     POSIZIONE_MINI_PRIMA_APPROVAZIONE[1] = None
     _vai_mini_sara(x, y)
 
-def avvisa_approvazione_in_attesa() -> bool:
-    """Suono + finestra S.R.E. in primo piano gia disegnata, taskbar lampeggiante.
+def avvisa_approvazione_in_attesa(solo_mini: bool = False) -> bool:
+    """Avviso approvazione; con solo_mini la finestra NON si apre.
 
     Marco puo stare guardando altro: senza avviso non capisce che S.R.E.
     aspetta la sua approvazione (0.9.1). Niente toast WinRT: da app non
@@ -3367,6 +3405,9 @@ def avvisa_approvazione_in_attesa() -> bool:
     compare; suono, primo piano e FlashWindowEx sono nativi e affidabili.
     0.9.2: dopo il primo piano forza il ridisegno WebView2, cosi la
     schermata Approva si vede subito senza minimizza/riapri.
+    0.9.9: solo_mini=True (Mini Sara attiva col fumetto Approva/Rifiuta)
+    = solo suono + lampeggio discreto in taskbar, MAI ShowWindow/
+    BringWindowToTop/SetForegroundWindow sulla finestra principale.
     """
     if sys.platform != "win32":
         return False
@@ -3384,12 +3425,15 @@ def avvisa_approvazione_in_attesa() -> bool:
         hwnd = user32.FindWindowW(None, f"{NOME_APP} v{VERSIONE}")
         if not hwnd:
             return False
-        # SW_RESTORE se ridotta a icona, SW_SHOW altrimenti (non stravolge
-        # una finestra massimizzata).
-        user32.ShowWindowAsync(hwnd, 9 if user32.IsIconic(hwnd) else 5)
-        user32.BringWindowToTop(hwnd)
-        user32.SetForegroundWindow(hwnd)
-        _forza_ridisegno_finestra(hwnd)
+        if not solo_mini:
+            # SW_RESTORE se ridotta a icona, SW_SHOW altrimenti (non
+            # stravolge una finestra massimizzata). Con Mini attiva
+            # (solo_mini) la finestra resta com'e: decide Marco col
+            # clic su Sara se aprirla.
+            user32.ShowWindowAsync(hwnd, 9 if user32.IsIconic(hwnd) else 5)
+            user32.BringWindowToTop(hwnd)
+            user32.SetForegroundWindow(hwnd)
+            _forza_ridisegno_finestra(hwnd)
         class FLASHWINFO(ctypes.Structure):
             _fields_ = [("cbSize", wintypes.UINT), ("hwnd", wintypes.HWND),
                         ("dwFlags", wintypes.DWORD), ("uCount", wintypes.UINT),
