@@ -1,0 +1,845 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>S.R.E. — Sara Radiance Entity</title>
+<style>
+  *{box-sizing:border-box}
+  :root{
+    --ambra:#ffb84d;--oro:#ffd98a;--crema:#fff6e8;--sabbia:#e8c69a;
+    --pannello:rgba(43,22,8,.90);--pannello2:rgba(59,33,14,.88);
+    --bordo:rgba(255,184,77,.55);--verde:#8fe3a0;--rosso:#e0342b;
+  }
+  html,body{margin:0;min-height:100%;background:#160b04;color:var(--crema);
+    font-family:"Segoe UI",system-ui,sans-serif}
+  body{display:grid;place-items:center;min-height:100vh;overflow:hidden}
+  /* Palcoscenico 16:9: l'immagine approvata è la base visiva a tutto schermo.
+     Tutti i valori veri e i controlli reali sono sovrapposti e coprono
+     i valori di esempio disegnati nell'anteprima. */
+  .palco{position:relative;width:min(100vw,177.78vh);aspect-ratio:16/9;
+    container-type:inline-size;overflow:hidden;background:#2a1608;
+    background-image:var(--sfondo);background-size:100% 100%;background-position:center;
+    box-shadow:0 0 60px rgba(0,0,0,.65)}
+  button{font:inherit;font-weight:700;border-radius:.7cqw;border:1px solid var(--bordo);
+    padding:.55cqw .8cqw;cursor:pointer;color:var(--crema);line-height:1.25;
+    background:linear-gradient(180deg,rgba(90,52,16,.95),rgba(61,34,12,.95))}
+  button:hover:not(:disabled){filter:brightness(1.18)}
+  button:focus-visible{outline:3px solid var(--oro);outline-offset:2px}
+  button:disabled{opacity:.42;cursor:not-allowed}
+  .pannello{position:absolute;background:var(--pannello);border:1px solid var(--bordo);
+    border-radius:1cqw;padding:.9cqw 1cqw;box-shadow:0 1cqw 2.4cqw rgba(0,0,0,.42),
+    inset 0 1px 0 rgba(255,217,138,.20);backdrop-filter:blur(5px);overflow:auto}
+  .pannello h2{margin:0 0 .55cqw;font-size:clamp(11px,.78cqw,15px);letter-spacing:.18em;
+    text-transform:uppercase;color:var(--oro)}
+  .testo{color:var(--sabbia);line-height:1.45;font-size:clamp(11px,.82cqw,16px)}
+  .azioni{display:flex;flex-wrap:wrap;gap:.55cqw;margin-top:.7cqw}
+  .azioni button{flex:1 1 42%;font-size:clamp(11px,.82cqw,16px)}
+  .approva{background:linear-gradient(180deg,#c9f5c2,#7ed491);color:#17351c;border-color:#b9efb0}
+  .rifiuta{background:linear-gradient(180deg,#6e2418,#47150d);color:#ffd9d2}
+  .avviso{position:absolute;left:50%;top:13.2%;transform:translateX(-50%);z-index:40;
+    display:none;max-width:52%;border:1px solid #ff8a7a;background:rgba(122,39,26,.94);
+    border-radius:.8cqw;padding:.7cqw 1cqw;line-height:1.4;font-size:clamp(11px,.85cqw,16px);
+    box-shadow:0 1cqw 2cqw rgba(0,0,0,.45)}
+
+  /* Barra superiore: copre stato/orario di esempio dell'immagine */
+  .barra-stato{position:absolute;left:70.7%;top:5.85%;width:27.15%;height:4.85%;z-index:20;
+    display:flex;align-items:center;justify-content:space-between;gap:.7cqw;
+    background:rgba(35,18,7,.92);border:1px solid var(--bordo);border-radius:999px;
+    padding:.35cqw .85cqw;font-size:clamp(11px,.78cqw,15px);font-weight:650;overflow:hidden}
+  .barra-stato .punto{color:var(--verde)}
+  .barra-stato.fermata .punto{color:var(--rosso)}
+  .barra-stato small{color:var(--sabbia);font-weight:500;white-space:nowrap}
+  .schede{position:absolute;left:22.0%;top:6.05%;width:21.75%;height:4.85%;z-index:20;
+    display:flex;align-items:center;gap:.15cqw;
+    background:rgba(35,18,7,.96);border:1px solid rgba(255,184,77,.45);
+    border-radius:999px;padding:.22cqw;overflow:hidden}
+  .schede button{flex:1 1 0;min-width:0;border:0;background:transparent;border-radius:999px;
+    padding:.32cqw .25cqw;font-size:clamp(10px,.72cqw,14px);color:var(--sabbia);
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .schede button.attiva{background:linear-gradient(180deg,#7a4a16,#4d2c0d);color:var(--crema);
+    box-shadow:inset 0 0 0 1px var(--bordo)}
+
+  /* Presenza a sinistra: copre gli stati di esempio dell'anteprima */
+  .presenza{left:1.25%;top:17.25%;width:17.6%;height:68.0%;z-index:15;
+    background:rgba(43,22,8,.96)}
+  .frase{font-family:Georgia,"Times New Roman",serif;
+    font-size:clamp(17px,1.55cqw,30px);line-height:1.18;margin:.2cqw 0 .6cqw}
+  .connessioni{list-style:none;margin:.8cqw 0;padding:0;display:grid;gap:.55cqw;
+    font-size:clamp(11px,.8cqw,15px)}
+  .connessioni li{display:flex;justify-content:space-between;gap:.6cqw;
+    border-bottom:1px dotted rgba(255,184,77,.28);padding-bottom:.45cqw}
+  .connessioni span:last-child{color:var(--verde);text-align:right}
+  .citazione{border:1px solid rgba(255,184,77,.28);border-radius:.8cqw;
+    padding:.7cqw;font-family:Georgia,serif;font-size:clamp(12px,.92cqw,18px);line-height:1.35}
+
+  /* Nodi reali sopra i nodi disegnati nell'immagine */
+  .nodo{position:absolute;z-index:12;width:9.2%;aspect-ratio:1;border-radius:50%;
+    transform:translate(-50%,-50%);display:flex;flex-direction:column;align-items:center;
+    justify-content:center;text-align:center;padding:.7cqw;
+    background:radial-gradient(circle at 50% 35%,rgba(255,184,77,.34),rgba(43,22,8,.92) 72%);
+    border:1px solid rgba(255,217,138,.80);backdrop-filter:blur(2px);
+    box-shadow:0 0 0 .35cqw rgba(255,166,60,.07),0 .8cqw 1.8cqw rgba(0,0,0,.38)}
+  .nodo:hover{box-shadow:0 0 0 .45cqw rgba(255,184,77,.20),0 0 2.2cqw rgba(255,166,60,.55)}
+  .nodo .icona{font-size:clamp(16px,1.45cqw,28px);line-height:1;color:var(--oro)}
+  .nodo b{margin-top:.25cqw;font-size:clamp(11px,.88cqw,17px);line-height:1.15}
+  .nodo span{font-size:clamp(9px,.62cqw,12px);color:var(--sabbia);line-height:1.25;margin-top:.2cqw}
+  .nodo.pc{left:31.2%;top:30.4%;width:9.2%}
+  .nodo.file{left:60.2%;top:28.4%;width:9.6%}
+  .nodo.nodo-compito{left:25.9%;top:58.55%;width:11.4%;border-color:var(--ambra)}
+  .nodo.voce{left:65.75%;top:52.95%;width:9.3%}
+  .nodo.registro{left:34.6%;top:72.3%;width:9.0%}
+  .nodo.permessi{left:57.0%;top:72.4%;width:9.0%}
+
+  /* Colonna destra reale: copre compito e statistiche di esempio */
+  .compito-pannello{right:1.55%;top:13.05%;width:24.55%;height:35.35%;z-index:16;
+    background:rgba(43,22,8,.97)}
+  .compito-titolo{font-size:clamp(15px,1.08cqw,21px);font-weight:750;line-height:1.3}
+  .dettaglio{margin-top:.55cqw;color:var(--sabbia);line-height:1.45;
+    font-size:clamp(11px,.82cqw,16px);overflow-wrap:anywhere}
+  .consenso{text-align:center;margin:.65cqw 0 0}
+  .sistema-pannello{right:1.55%;top:49.15%;width:24.55%;height:36.55%;z-index:16;
+    background:rgba(43,22,8,.97)}
+  .sistema{display:grid;gap:.45cqw;margin:0}
+  .sistema div{display:flex;justify-content:space-between;gap:1cqw;
+    border-bottom:1px dotted rgba(255,184,77,.25);padding-bottom:.4cqw;
+    font-size:clamp(11px,.8cqw,15px)}
+  .sistema dt{color:var(--sabbia)} .sistema dd{margin:0;text-align:right;
+    font-weight:650;overflow-wrap:anywhere}
+  .veri{color:var(--verde);font-size:clamp(10px,.68cqw,13px);letter-spacing:.08em;
+    text-transform:uppercase}
+
+  /* Barra inferiore reale: copre evento e STOP di esempio */
+  .barra-sotto{position:absolute;left:.75%;right:.75%;top:86.15%;height:9.55%;z-index:18;
+    display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:1cqw;align-items:center;
+    background:rgba(35,18,7,.97);border:1px solid var(--bordo);border-radius:1cqw;
+    padding:.65cqw 1cqw;backdrop-filter:blur(5px)}
+  .ultimo{min-width:0}
+  .ultimo small{display:block;color:var(--oro);letter-spacing:.18em;text-transform:uppercase;
+    font-size:clamp(9px,.62cqw,12px);margin-bottom:.25cqw}
+  .ultimo div{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+    font-size:clamp(11px,.82cqw,16px)}
+  .stop{background:linear-gradient(180deg,#f04438,#b42318);color:white;
+    font-size:clamp(17px,1.35cqw,26px);letter-spacing:.14em;padding:.75cqw 1.6cqw;
+    border-color:#ff8a7a;border-radius:.8cqw}
+  .riattiva{font-size:clamp(11px,.82cqw,16px)}
+
+  /* Cassetto dettagli sopra la mappa */
+  .cassetto{left:20.6%;bottom:12.2%;width:51.5%;max-height:43%;z-index:30;display:none}
+  .cassetto.aperto{display:block}
+  .cassetto-testata{display:flex;align-items:center;justify-content:space-between;gap:1cqw}
+  .chiudi{border-radius:50%;width:2.2cqw;height:2.2cqw;min-width:30px;min-height:30px;padding:0}
+  table{width:100%;border-collapse:collapse;font-size:clamp(11px,.78cqw,15px)}
+  th,td{text-align:left;padding:.45cqw .35cqw;border-bottom:1px solid rgba(255,184,77,.18);
+    vertical-align:top;overflow-wrap:anywhere}
+  th{color:var(--oro);font-size:clamp(9px,.62cqw,12px);letter-spacing:.12em;text-transform:uppercase}
+  .registro{max-height:15cqw;overflow:auto;font-family:Consolas,monospace;
+    font-size:clamp(10px,.68cqw,13px);line-height:1.55;color:var(--sabbia);white-space:pre-wrap}
+  .permessi{list-style:none;padding:0;margin:.4cqw 0;display:grid;gap:.5cqw;
+    color:var(--sabbia);line-height:1.45;font-size:clamp(11px,.82cqw,16px)}
+  .voce-box{display:grid;gap:.65cqw}
+  .voce-stato{border:1px solid rgba(255,184,77,.35);border-radius:.8cqw;padding:.7cqw;
+    background:rgba(255,184,77,.08);line-height:1.45;font-size:clamp(11px,.85cqw,16px)}
+  .voce-stato.ascolto{border-color:#8fe3a0;box-shadow:0 0 1.4cqw rgba(143,227,160,.35)}
+  .trascrizione{min-height:2.4em;font-size:clamp(14px,1.05cqw,20px);color:var(--crema)}
+  .voce-riga{display:flex;flex-wrap:wrap;gap:.55cqw;align-items:center}
+  .voce-riga button{flex:1 1 180px}
+  .voce-riga input{flex:2 1 240px;min-width:0;font:inherit;color:var(--crema);
+    background:rgba(20,10,4,.85);border:1px solid var(--bordo);border-radius:.7cqw;
+    padding:.55cqw .8cqw}
+  .voce-riga label{display:flex;gap:.45cqw;align-items:center;color:var(--sabbia);
+    font-size:clamp(11px,.8cqw,15px)}
+  .nodo.voce.ascolto{border-color:#8fe3a0;box-shadow:0 0 2.4cqw rgba(143,227,160,.75)}
+  .anteprima-shot{position:absolute;inset:4% 7%;z-index:60;display:none;flex-direction:column;gap:.7cqw;background:rgba(35,18,7,.98);border:2px solid var(--ambra);border-radius:1.2cqw;padding:1cqw;box-shadow:0 1.5cqw 4cqw rgba(0,0,0,.65)}
+  .anteprima-shot.aperta{display:flex}
+  .anteprima-shot h2{margin:0;color:var(--oro);font-size:clamp(18px,1.5cqw,30px)}
+  .anteprima-shot img{flex:1;min-height:0;width:100%;object-fit:contain;background:#000;border-radius:.8cqw}
+  .anteprima-shot .azioni{margin:0}
+  .nota-anteprima{position:absolute;left:50%;top:96.15%;transform:translateX(-50%);z-index:19;
+    width:58%;text-align:center;background:rgba(35,18,7,.97);
+    border:1px solid rgba(255,184,77,.30);border-radius:999px;
+    padding:.28cqw .8cqw;color:var(--sabbia);font-size:clamp(9px,.62cqw,12px);white-space:nowrap;
+    overflow:hidden;text-overflow:ellipsis}
+  /* Coperture opache delle scritte di esempio nella fascia superiore */
+  .copertura{position:absolute;z-index:19;display:flex;align-items:center;
+    background:rgba(35,18,7,.98);border:1px solid rgba(255,184,77,.35);
+    color:var(--sabbia);overflow:hidden;white-space:nowrap}
+  .copertura-titolo{left:2.75%;top:.85%;width:24.5%;height:3.9%;
+    border-radius:.55cqw;padding:0 .7cqw;font-size:clamp(10px,.72cqw,14px)}
+  .copertura-centro{left:43.55%;top:.85%;width:12.9%;height:3.9%;
+    justify-content:center;border-radius:999px;padding:0 .6cqw;
+    font-size:clamp(10px,.7cqw,14px)}
+
+  @container (max-width:900px){
+    .nodo span{display:none}
+    .presenza .citazione{display:none}
+    .barra-stato small{display:none}
+    .schede{display:none}
+  }
+  @container (max-width:640px){
+    .presenza{display:none}
+    .compito-pannello,.sistema-pannello{width:34%}
+    .cassetto{left:2%;width:62%}
+    .voce-box{display:grid;gap:.65cqw}
+  .voce-stato{border:1px solid rgba(255,184,77,.35);border-radius:.8cqw;padding:.7cqw;
+    background:rgba(255,184,77,.08);line-height:1.45;font-size:clamp(11px,.85cqw,16px)}
+  .voce-stato.ascolto{border-color:#8fe3a0;box-shadow:0 0 1.4cqw rgba(143,227,160,.35)}
+  .trascrizione{min-height:2.4em;font-size:clamp(14px,1.05cqw,20px);color:var(--crema)}
+  .voce-riga{display:flex;flex-wrap:wrap;gap:.55cqw;align-items:center}
+  .voce-riga button{flex:1 1 180px}
+  .voce-riga input{flex:2 1 240px;min-width:0;font:inherit;color:var(--crema);
+    background:rgba(20,10,4,.85);border:1px solid var(--bordo);border-radius:.7cqw;
+    padding:.55cqw .8cqw}
+  .voce-riga label{display:flex;gap:.45cqw;align-items:center;color:var(--sabbia);
+    font-size:clamp(11px,.8cqw,15px)}
+  .nodo.voce.ascolto{border-color:#8fe3a0;box-shadow:0 0 2.4cqw rgba(143,227,160,.75)}
+  .nota-anteprima{display:none}
+  }
+</style>
+</head>
+<body>
+<div class="palco" id="palco" aria-label="S.R.E. Sara Radiance Entity">
+  <div class="copertura copertura-titolo">S.R.E. · Sara Radiance Entity — locale</div>
+  <div class="copertura copertura-centro">✦ Locale ✦ Windows</div>
+  <nav class="schede" aria-label="Sezioni S.R.E.">
+    <button class="attiva" data-apri="mappa">Mappa viva</button>
+    <button data-apri="registro">Attività</button>
+    <button data-apri="file">File</button>
+    <button data-apri="permessi">Impostazioni</button>
+  </nav>
+
+  <div class="barra-stato" id="stato">
+    <span><span class="punto">●</span> <span id="statoTesto">Attiva · azioni approvate</span></span>
+    <small>v<span id="versione">0.7.0</span> · <span id="cloudTesto">Sara non collegata</span></small>
+  </div>
+
+  <div class="avviso" id="avviso" role="alert"></div>
+
+  <section class="pannello presenza" aria-label="Presenza">
+    <h2>Presenza</h2>
+    <p class="frase">Una luce che collega,<br>non comanda.</p>
+    <p class="testo">S.R.E. è presente, osserva e propone.<br>Tu decidi, sempre.</p>
+    <ul class="connessioni">
+      <li><span>● PC</span><span>Collegato</span></li>
+      <li><span>● File</span><span>Solo cartella scelta</span></li>
+      <li><span>● Voce</span><span>Push-to-talk</span></li>
+      <li><span>● Permessi</span><span>Protetti</span></li>
+      <li><span>● Registro</span><span>Attivo</span></li>
+      <li><span>● Sara</span><span id="connSara">Non collegata</span></li>
+      <li><span>● Compito in attesa</span><span id="connCompito">Nessuno</span></li>
+    </ul>
+    <p class="citazione">“Ogni connessione è una scelta di luce.”</p>
+    <p class="testo">Modalità sicura attiva · compiti Sara solo con tua approvazione</p>
+  </section>
+
+  <button class="nodo pc" data-apri="pc" aria-label="Apri stato vero del PC">
+    <span class="icona">▣</span><b>PC</b><span>Questo dispositivo<br>Dati veri</span>
+  </button>
+  <button class="nodo file" data-apri="file" aria-label="Apri file in sola lettura">
+    <span class="icona">▤</span><b>File</b><span>Cartella scelta da te<br>Accesso controllato</span>
+  </button>
+  <button class="nodo nodo-compito" data-apri="compito" aria-label="Vai al compito in attesa">
+    <span class="icona">☑</span><b>Compito in attesa</b><span>Richiede la tua scelta</span>
+  </button>
+  <button class="nodo voce" id="nodoVoce" aria-label="Parla con S.R.E.">
+    <span class="icona">🎙</span><b>Voce</b><span>Tocca e parla<br>Una frase alla volta</span>
+  </button>
+  <button class="nodo registro" data-apri="registro" aria-label="Apri registro attività">
+    <span class="icona">☰</span><b>Registro</b><span>Tracciabilità<br>Azioni reali</span>
+  </button>
+  <button class="nodo permessi" data-apri="permessi" aria-label="Apri permessi">
+    <span class="icona">⚿</span><b>Permessi</b><span>Cosa può fare<br>Protetti</span>
+  </button>
+
+  <section class="pannello compito-pannello" id="pannelloCompito" aria-label="Compito in attesa">
+    <h2>Compito in attesa · reale</h2>
+    <div class="compito-titolo" id="compitoTitolo">Nessun compito in attesa</div>
+    <div class="dettaglio" id="compitoDescrizione">Scegli un controllo in sola lettura: S.R.E. lo proporrà e aspetterà la tua approvazione.</div>
+    <div class="azioni">
+      <button id="btnStato">Proponi controllo stato PC</button>
+      <button id="btnCartella">Scegli cartella da elencare</button>
+      <button id="btnScreenshot">Proponi screenshot</button>
+    </div>
+    <div class="azioni">
+      <button class="approva" id="btnApprova">✓ Approva</button>
+      <button class="rifiuta" id="btnRifiuta">✕ Rifiuta</button>
+    </div>
+    <p class="testo consenso">S.R.E. non agisce senza il tuo consenso.</p>
+  </section>
+
+  <section class="pannello sistema-pannello" aria-label="Stato vero del sistema">
+    <h2>Stato del sistema <span class="veri">· dati veri</span></h2>
+    <dl class="sistema" id="sistema"></dl>
+  </section>
+
+  <section class="pannello cassetto" id="cassetto" aria-label="Dettagli">
+    <div class="cassetto-testata">
+      <h2 id="cassettoTitolo">Dettagli</h2>
+      <button class="chiudi" id="btnChiudi" aria-label="Chiudi dettagli">✕</button>
+    </div>
+    <div id="cassettoContenuto"></div>
+  </section>
+
+  <section class="anteprima-shot" id="anteprimaShot" aria-label="Anteprima screenshot">
+    <h2>Screenshot catturato</h2>
+    <p class="testo" id="anteprimaShotTesto">Controlla l'anteprima: non è stata inviata.</p>
+    <img id="anteprimaShotImg" alt="Anteprima screenshot locale">
+    <div class="azioni">
+      <button class="approva" id="btnInviaShot">Invia screenshot a Sara</button>
+      <button class="rifiuta" id="btnScartaShot">Scarta screenshot</button>
+      <button id="btnChiudiShot">Chiudi anteprima</button>
+    </div>
+  </section>
+  <div class="nota-anteprima">Immagine approvata come base · valori e controlli sovrapposti sono reali</div>
+
+  <footer class="barra-sotto">
+    <div class="ultimo">
+      <small>Ultimo evento reale</small>
+      <div id="ultimoEvento">Avvio di S.R.E.</div>
+    </div>
+    <button class="riattiva" id="btnRiattiva">Riattiva manualmente</button>
+    <button class="riattiva" id="btnChiudi">Chiudi S.R.E.</button>
+    <button class="stop" id="btnStop">⬢ STOP</button>
+  </footer>
+</div>
+
+<script>
+const token = new URLSearchParams(location.search).get("token") || "";
+const $ = id => document.getElementById(id);
+let datiCorrenti = null;
+let sezioneAperta = "mappa";
+let screenshotMostrato = "";
+
+document.documentElement.style.setProperty(
+  "--sfondo", `url("/sfondo-sre.jpg?token=${encodeURIComponent(token)}")`);
+
+function mostraErrore(messaggio){
+  const avviso = $("avviso");
+  avviso.textContent = messaggio;
+  avviso.style.display = messaggio ? "block" : "none";
+}
+
+async function chiama(percorso, metodo="GET", corpoDati=null){
+  const risposta = await fetch(percorso, {
+    method: metodo,
+    headers: {"X-SRE-Token": token, "Content-Type": "application/json"},
+    body: metodo === "POST" ? JSON.stringify(corpoDati || {}) : undefined
+  });
+  const dati = await risposta.json().catch(() => ({}));
+  if(!risposta.ok) throw new Error(dati.errore || "Qualcosa non ha funzionato. Riprova.");
+  return dati;
+}
+
+function el(tag, testo, classe){
+  const elemento = document.createElement(tag);
+  if(testo !== undefined) elemento.textContent = testo;
+  if(classe) elemento.className = classe;
+  return elemento;
+}
+
+function tabellaSistema(dati){
+  const dl = el("dl", undefined, "sistema");
+  for(const [chiave, valore] of Object.entries(dati.sistema)){
+    const riga = document.createElement("div");
+    riga.append(el("dt", chiave), el("dd", valore));
+    dl.append(riga);
+  }
+  return dl;
+}
+
+function contenutoCassetto(sezione, dati){
+  const box = document.createElement("div");
+  if(sezione === "pc"){
+    box.append(el("p", "Questi sono i dati veri letti ora da questo PC, in sola lettura.", "testo"),
+               tabellaSistema(dati));
+  }else if(sezione === "file"){
+    box.append(el("p", dati.cartella || "Nessuna cartella scelta.", "testo"));
+    const contenitore = el("div");
+    contenitore.style.overflow = "auto";
+    contenitore.style.maxHeight = "15cqw";
+    const tabella = document.createElement("table");
+    const testata = document.createElement("thead");
+    const rigaTestata = document.createElement("tr");
+    for(const nome of ["Nome","Tipo","Dimensione","Modificato"])
+      rigaTestata.append(el("th", nome));
+    testata.append(rigaTestata);
+    const corpo = document.createElement("tbody");
+    if(!dati.elementi.length){
+      const riga = document.createElement("tr");
+      const cella = el("td", "Nessun elenco ancora. Scegli una cartella dal pannello Compito e approva.");
+      cella.colSpan = 4;
+      riga.append(cella);
+      corpo.append(riga);
+    }else{
+      for(const elemento of dati.elementi){
+        const riga = document.createElement("tr");
+        for(const campo of ["nome","tipo","dimensione","modificato"])
+          riga.append(el("td", elemento[campo]));
+        corpo.append(riga);
+      }
+    }
+    tabella.append(testata, corpo);
+    contenitore.append(tabella);
+    box.append(contenitore);
+    if(dati.nota_elementi) box.append(el("p", dati.nota_elementi, "testo"));
+  }else if(sezione === "voce"){
+    box.className = "voce-box";
+    const stato = el("div", "", "voce-stato");
+    stato.id = "voceStato";
+    const trascrizione = el("div", ultimaTrascrizione || "Tocca «Parla ora» e di' un comando.", "trascrizione");
+    trascrizione.id = "voceTrascrizione";
+    stato.append(el("b", statoVoce), trascrizione);
+    if(statoVoceAscolto) stato.classList.add("ascolto");
+    const riga = el("div", undefined, "voce-riga");
+    const parla = el("button", statoVoceAscolto ? "● Sto ascoltando…" : "🎙 Parla ora");
+    parla.id = "btnParla";
+    parla.disabled = statoVoceAscolto || !riconoscimentoSupportato;
+    parla.addEventListener("click", avviaAscolto);
+    const etichetta = document.createElement("label");
+    const interruttore = document.createElement("input");
+    interruttore.type = "checkbox";
+    interruttore.checked = risposteVocali;
+    interruttore.addEventListener("change", () => {
+      risposteVocali = interruttore.checked;
+      if(!risposteVocali && "speechSynthesis" in window) speechSynthesis.cancel();
+    });
+    etichetta.append(interruttore, document.createTextNode("Risposte vocali"));
+    riga.append(parla, etichetta);
+    const rigaTesto = el("div", undefined, "voce-riga");
+    const campo = document.createElement("input");
+    campo.id = "comandoTesto";
+    campo.placeholder = "Oppure scrivi: controlla il PC";
+    campo.setAttribute("aria-label", "Comando scritto alternativo alla voce");
+    const invia = el("button", "Esegui comando scritto");
+    const inviaComando = () => {
+      const testo = campo.value.trim();
+      if(testo) gestisciComando(testo);
+    };
+    invia.addEventListener("click", inviaComando);
+    campo.addEventListener("keydown", evento => {
+      if(evento.key === "Enter") inviaComando();
+    });
+    rigaTesto.append(campo, invia);
+    box.append(
+      stato,
+      riga,
+      el("p", "Comandi: «controlla il PC», «scegli cartella», «apri Arduino», «screenshot», «invia screenshot», «approva», «rifiuta», «stop», «riattiva». Ogni compito resta in attesa finché non dici o tocchi Approva; STOP è immediato.", "testo"),
+      el("p", "Privacy: il microfono si apre solo dopo il tuo clic e per una sola frase, mai in ascolto continuo. Il riconoscimento vocale del browser può inviare l'audio a un servizio del browser per trascriverlo; S.R.E. non registra e non salva audio. La voce di risposta è quella del browser, non la voce Sara di Muse.", "testo"),
+      rigaTesto
+    );
+  }else if(sezione === "permessi"){
+    const lista = el("ul", undefined, "permessi");
+    for(const voce of [
+      "✓ Stato PC in sola lettura",
+      "✓ Elenco di una cartella scelta da te, solo dopo approvazione",
+      "✓ Sara può proporre stato PC, elenco cartella autorizzata, apertura programma consentito o screenshot; approvi tu qui, a clic o a voce",
+      "✓ Screenshot: anteprima locale e seconda approvazione separata prima dell'invio a Sara",
+      "✓ Aggiornamenti solo con clic Aggiorna, hash verificato, backup e rollback",
+      "✕ Nessun comando shell o argomento libero",
+      "✕ Nessuna modifica, spostamento o cancellazione di file",
+      "🎙 Microfono solo dopo il tuo clic, per una frase; il riconoscimento del browser può usare un servizio del browser"
+    ]) lista.append(el("li", voce));
+    box.append(lista);
+    const coll = dati.collegamento || {};
+    const sezione = el("div", undefined, "voce-box");
+    sezione.append(el("h2", "Collegamento a Sara"));
+    if(coll.accoppiato){
+      sezione.append(el("p", "✓ Collegata a Sara. I compiti arrivano qui e restano in attesa della tua approvazione.", "testo"));
+    }else if(coll.codice){
+      sezione.append(el("p", `Codice monouso da dire a Sara entro 10 minuti: ${coll.codice}`, "trascrizione"));
+    }else{
+      sezione.append(el("p", "Genera un codice monouso qui sul Vapex, poi dillo a Sara in chat. Nessun segreto lungo va in chat.", "testo"));
+      const genera = el("button", "Genera codice accoppiamento");
+      genera.addEventListener("click", () => esegui("/api/genera-codice"));
+      sezione.append(genera);
+    }
+    sezione.append(el("p", coll.cartella_autorizzata
+      ? `Cartella autorizzata per Sara: ${coll.cartella_autorizzata}`
+      : "Nessuna cartella autorizzata per Sara.", "testo"));
+    const scegli = el("button", "Scegli cartella autorizzata per Sara");
+    scegli.addEventListener("click", () => esegui("/api/autorizza-cartella"));
+    sezione.append(scegli);
+    if(coll.errore) sezione.append(el("p", coll.errore, "testo"));
+    box.append(sezione);
+    const programmiBox = el("div", undefined, "voce-box");
+    programmiBox.append(el("h2", "Programmi consentiti"));
+    programmiBox.append(el("p", "Solo programmi scelti da te qui. Sara può proporre solo questi, senza percorsi liberi o argomenti; l'avvio richiede sempre Approva.", "testo"));
+    const programmi = coll.programmi || [];
+    if(!programmi.length) programmiBox.append(el("p", "Nessun programma consentito ancora. Aggiungi per esempio Arduino, Chrome o Blocco note.", "testo"));
+    for(const programma of programmi){
+      const riga = el("div", undefined, "voce-riga");
+      riga.append(el("span", programma.nome));
+      const apri = el("button", "Proponi apertura");
+      apri.addEventListener("click", () => esegui("/api/proponi-programma", {programma_id: programma.id}));
+      const rimuovi = el("button", "Rimuovi");
+      rimuovi.addEventListener("click", () => esegui("/api/rimuovi-programma", {programma_id: programma.id}));
+      riga.append(apri, rimuovi); programmiBox.append(riga);
+    }
+    const aggiungi = el("button", "Aggiungi programma consentito");
+    aggiungi.addEventListener("click", () => esegui("/api/aggiungi-programma"));
+    programmiBox.append(aggiungi);
+    box.append(programmiBox);
+    const shotBox = el("div", undefined, "voce-box");
+    shotBox.append(el("h2", "Screenshot"));
+    if(dati.screenshot){
+      shotBox.append(el("p", `Anteprima locale ${dati.screenshot.larghezza}×${dati.screenshot.altezza}. Controllala: non è stata inviata.`, "testo"));
+      const img = document.createElement("img");
+      img.src = `/api/screenshot-anteprima?token=${encodeURIComponent(token)}&t=${Date.now()}`;
+      img.alt = "Anteprima screenshot locale"; img.style.maxWidth = "100%"; img.style.borderRadius = ".8cqw";
+      shotBox.append(img);
+      const riga = el("div", undefined, "voce-riga");
+      const invia = el("button", "Invia screenshot a Sara");
+      invia.className = "approva";
+      invia.addEventListener("click", () => esegui("/api/invia-screenshot"));
+      riga.append(invia);
+      const scarta = el("button", "Scarta screenshot");
+      scarta.addEventListener("click", () => esegui("/api/scarta-screenshot"));
+      riga.append(scarta); shotBox.append(riga);
+    }else{
+      shotBox.append(el("p", "Cattura solo dopo Approva, anteprima solo locale. L'invio a Sara richiede sempre una seconda approvazione separata.", "testo"));
+      const proponiShot = el("button", "Proponi screenshot");
+      proponiShot.addEventListener("click", () => esegui("/api/proponi-screenshot"));
+      shotBox.append(proponiShot);
+    }
+    box.append(shotBox);
+    const upd = dati.aggiornamento || {};
+    const updBox = el("div", undefined, "voce-box");
+    updBox.append(el("h2", "Aggiornamenti S.R.E."));
+    if(!upd.installata){
+      updBox.append(el("p", "Installazione non rilevata: usa SRE-Setup.exe una sola volta. Poi icona desktop, niente ZIP, niente BAT, niente browser.", "testo"));
+    }else if(upd.pronto_riavvio){
+      updBox.append(el("p", "Aggiornamento o rollback pronto. Riavvia S.R.E. per usarlo; la versione precedente resta salvata.", "testo"));
+      const riavvia = el("button", "Riavvia S.R.E. ora");
+      riavvia.addEventListener("click", () => esegui("/api/riavvia"));
+      updBox.append(riavvia);
+    }else if(upd.disponibile){
+      updBox.append(el("p", `Disponibile S.R.E. ${upd.versione}. ${upd.note || ""} Nessun aggiornamento silenzioso: parte solo con il tuo clic e l'hash SHA-256 viene verificato.`, "testo"));
+      const aggiorna = el("button", `Aggiorna a ${upd.versione}`);
+      aggiorna.className = "approva";
+      aggiorna.addEventListener("click", () => esegui("/api/aggiorna"));
+      updBox.append(aggiorna);
+    }else{
+      updBox.append(el("p", upd.errore || "Nessun aggiornamento disponibile. Controllo automatico solo del manifest, mai installazione silenziosa.", "testo"));
+    }
+    const rigaUpd = el("div", undefined, "voce-riga");
+    const controlla = el("button", "Controlla aggiornamenti");
+    controlla.addEventListener("click", () => esegui("/api/controlla-aggiornamenti"));
+    const rollback = el("button", "Torna alla versione precedente");
+    rollback.addEventListener("click", () => esegui("/api/rollback"));
+    rigaUpd.append(controlla, rollback); updBox.append(rigaUpd);
+    box.append(updBox);
+  }else if(sezione === "registro"){
+    const registro = el("div", dati.registro.join("\n"), "registro");
+    box.append(registro);
+    requestAnimationFrame(() => registro.scrollTop = registro.scrollHeight);
+  }
+  return box;
+}
+
+const titoliSezione = {
+  pc: "PC · dati veri",
+  file: "File · sola lettura",
+  voce: "Voce · push-to-talk",
+  permessi: "Permessi, programmi, screenshot e aggiornamenti v0.7.0",
+  registro: "Registro attività reale"
+};
+
+function apriSezione(sezione){
+  sezioneAperta = sezione;
+  document.querySelectorAll(".schede button").forEach(bottone =>
+    bottone.classList.toggle("attiva", bottone.dataset.apri === sezione ||
+      (sezione === "mappa" && bottone.dataset.apri === "mappa")));
+  if(sezione === "mappa" || sezione === "compito"){
+    $("cassetto").classList.remove("aperto");
+    if(sezione === "compito") $("btnApprova").focus({preventScroll:true});
+    return;
+  }
+  $("cassettoTitolo").textContent = titoliSezione[sezione] || "Dettagli";
+  if(datiCorrenti)
+    $("cassettoContenuto").replaceChildren(contenutoCassetto(sezione, datiCorrenti));
+  $("cassetto").classList.add("aperto");
+}
+
+function aggiorna(dati){
+  datiCorrenti = dati;
+  mostraErrore("");
+  $("versione").textContent = dati.versione;
+  $("stato").classList.toggle("fermata", dati.fermato);
+  $("statoTesto").textContent = dati.fermato ? "Fermata con STOP" : "Attiva · azioni approvate";
+  const coll=dati.collegamento||{};
+  $("connSara").textContent = coll.accoppiato ? "Collegata" : (coll.codice ? "Codice da confermare" : "Non collegata");
+  $("cloudTesto").textContent = coll.accoppiato ? "Sara collegata" : "Sara non collegata";
+  $("connCompito").textContent = dati.compito ? "1 da valutare" : "Nessuno";
+  $("compitoTitolo").textContent = dati.compito ? dati.compito.titolo : "Nessun compito in attesa";
+  $("compitoDescrizione").textContent = dati.compito
+    ? dati.compito.descrizione
+    : (dati.fermato
+        ? "Agente fermato. Premi “Riattiva manualmente” per continuare."
+        : (dati.aggiornamento && dati.aggiornamento.disponibile
+            ? `Aggiornamento S.R.E. ${dati.aggiornamento.versione} disponibile: apri Permessi e premi Aggiorna solo se vuoi.`
+            : "Scegli un'azione consentita: S.R.E. la proporrà e aspetterà la tua approvazione."));
+  $("sistema").replaceChildren(...tabellaSistema(dati).children);
+  $("ultimoEvento").textContent = dati.registro.length
+    ? dati.registro[dati.registro.length - 1] : "Nessun evento registrato.";
+
+  const azioniBloccate = dati.fermato || Boolean(dati.compito);
+  $("btnStato").disabled = azioniBloccate;
+  $("btnCartella").disabled = azioniBloccate;
+  $("btnScreenshot").disabled = azioniBloccate;
+  $("btnApprova").disabled = !dati.compito || dati.fermato;
+  $("btnRifiuta").disabled = !dati.compito;
+  $("btnRiattiva").disabled = !dati.fermato;
+
+  const shot = dati.screenshot;
+  const chiaveShot = shot ? `${shot.creato_il}-${shot.byte}` : "";
+  if(shot && chiaveShot !== screenshotMostrato){
+    screenshotMostrato = chiaveShot;
+    $("anteprimaShotImg").src = `/api/screenshot-anteprima?token=${encodeURIComponent(token)}&t=${Date.now()}`;
+    $("anteprimaShotTesto").textContent = `Anteprima locale ${shot.larghezza}×${shot.altezza}. Controllala: non è stata inviata.`;
+    $("btnInviaShot").style.display = "";
+    $("anteprimaShot").classList.add("aperta");
+    $("btnInviaShot").focus({preventScroll:true});
+  }
+  if(!shot){ screenshotMostrato=""; $("anteprimaShot").classList.remove("aperta"); }
+  if($("cassetto").classList.contains("aperto"))
+    $("cassettoContenuto").replaceChildren(contenutoCassetto(sezioneAperta, dati));
+}
+
+
+const RiconoscimentoVocale = window.SpeechRecognition || window.webkitSpeechRecognition;
+const riconoscimentoSupportato = Boolean(RiconoscimentoVocale);
+let riconoscimento = null;
+let statoVoceAscolto = false;
+let risposteVocali = true;
+let ultimaTrascrizione = "";
+let statoVoce = riconoscimentoSupportato
+  ? "Pronta. Tocca il nodo Voce o «Parla ora»: ascolto una sola frase."
+  : "Riconoscimento vocale non disponibile in questa finestra. Scrivi il comando qui sotto: tutto il resto funziona uguale.";
+
+function normalizzaComando(testo){
+  return testo.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-z0-9 ]/g, " ").replace(/\s+/g, " ").trim();
+}
+
+function aggiornaVoceUI(){
+  const nodo = $("nodoVoce");
+  if(nodo) nodo.classList.toggle("ascolto", statoVoceAscolto);
+  const stato = $("voceStato");
+  if(stato){
+    stato.classList.toggle("ascolto", statoVoceAscolto);
+    const titolo = stato.querySelector("b");
+    if(titolo) titolo.textContent = statoVoce;
+  }
+  const trascrizione = $("voceTrascrizione");
+  if(trascrizione)
+    trascrizione.textContent = ultimaTrascrizione || "Tocca «Parla ora» e di' un comando.";
+  const bottone = $("btnParla");
+  if(bottone){
+    bottone.disabled = statoVoceAscolto || !riconoscimentoSupportato;
+    bottone.textContent = statoVoceAscolto ? "● Sto ascoltando…" : "🎙 Parla ora";
+  }
+}
+
+function impostaStatoVoce(testo, ascolto=false){
+  statoVoce = testo;
+  statoVoceAscolto = ascolto;
+  aggiornaVoceUI();
+}
+
+function parla(testo){
+  if(!risposteVocali || !("speechSynthesis" in window)) return;
+  speechSynthesis.cancel();
+  const frase = new SpeechSynthesisUtterance(testo);
+  frase.lang = "it-IT";
+  frase.rate = 1;
+  const voci = speechSynthesis.getVoices();
+  const italiane = voci.filter(voce => voce.lang && voce.lang.toLowerCase().startsWith("it"));
+  const femminile = italiane.find(voce =>
+    /elsa|isabella|alice|federica|giulia|paola|female|donna/i.test(voce.name));
+  frase.voice = femminile || italiane[0] || null;
+  speechSynthesis.speak(frase);
+}
+
+async function gestisciComando(testoOriginale){
+  const testo = normalizzaComando(testoOriginale);
+  ultimaTrascrizione = `«${testoOriginale.trim()}»`;
+  apriSezione("voce");
+  aggiornaVoceUI();
+
+  if(/\b(stop|ferma tutto|fermati|basta)\b/.test(testo)){
+    await esegui("/api/stop");
+    impostaStatoVoce("STOP eseguito: tutte le azioni sono bloccate.");
+    parla("Stop eseguito. Tutte le azioni sono bloccate.");
+    return;
+  }
+  if(/\b(riattiva|riprendi|riparti)\b/.test(testo)){
+    await esegui("/api/riattiva");
+    impostaStatoVoce("S.R.E. riattivata manualmente.");
+    parla("S R E riattivata.");
+    return;
+  }
+  if(/\b(approva|conferma|si fallo|va bene)\b/.test(testo)){
+    if(!datiCorrenti || !datiCorrenti.compito){
+      impostaStatoVoce("Non c'è nessun compito da approvare.");
+      parla("Non c'è nessun compito da approvare.");
+      return;
+    }
+    await esegui("/api/approva");
+    impostaStatoVoce("Compito approvato e completato in sola lettura.");
+    parla("Compito approvato e completato.");
+    return;
+  }
+  if(/\b(rifiuta|annulla|no lascia stare)\b/.test(testo)){
+    if(!datiCorrenti || !datiCorrenti.compito){
+      impostaStatoVoce("Non c'è nessun compito da rifiutare.");
+      parla("Non c'è nessun compito da rifiutare.");
+      return;
+    }
+    await esegui("/api/rifiuta");
+    impostaStatoVoce("Compito rifiutato. Non ho fatto nulla.");
+    parla("Compito rifiutato.");
+    return;
+  }
+  if(/invia.*screenshot|manda.*screenshot/.test(testo)){
+    await esegui("/api/invia-screenshot");
+    impostaStatoVoce("Screenshot inviato a Sara dopo la tua seconda approvazione.");
+    parla("Screenshot inviato a Sara."); return;
+  }
+  if(/scarta.*screenshot|cancella.*screenshot/.test(testo)){
+    await esegui("/api/scarta-screenshot");
+    impostaStatoVoce("Screenshot scartato, non inviato."); parla("Screenshot scartato."); return;
+  }
+  if(/screenshot|foto.*schermo|cattura.*schermo/.test(testo)){
+    await esegui("/api/proponi-screenshot");
+    impostaStatoVoce("Screenshot proposto. Di' «approva» per catturarlo e vedere l'anteprima locale.");
+    parla("Screenshot proposto. Di approva per catturarlo."); return;
+  }
+  if(/^apri /.test(testo) && !/cartella|documenti|file/.test(testo)){
+    const nomeChiesto = testo.replace(/^apri /, "").trim();
+    const programmi = (datiCorrenti && datiCorrenti.collegamento && datiCorrenti.collegamento.programmi) || [];
+    const programma = programmi.find(p => normalizzaComando(p.nome) === nomeChiesto) ||
+                      programmi.find(p => normalizzaComando(p.nome).includes(nomeChiesto) || nomeChiesto.includes(normalizzaComando(p.nome)));
+    if(!programma){
+      impostaStatoVoce("Programma non presente nell'elenco consentito. Aggiungilo prima in Permessi.");
+      parla("Programma non consentito. Aggiungilo prima in Permessi."); return;
+    }
+    await esegui("/api/proponi-programma", {programma_id: programma.id});
+    impostaStatoVoce(`Apertura ${programma.nome} proposta. Di' «approva» per avviarlo.`);
+    parla(`Apertura ${programma.nome} proposta. Di approva.`); return;
+  }
+  if(/(controlla|stato).*(pc|computer)|pc.*stato/.test(testo)){
+    await esegui("/api/proponi-stato");
+    if(datiCorrenti && datiCorrenti.compito){
+      impostaStatoVoce("Controllo stato PC proposto. Di' «approva» oppure tocca Approva.");
+      parla("Controllo stato PC proposto. Di approva per eseguirlo.");
+    }
+    return;
+  }
+  if(/(scegli|elenca|apri).*(cartella|documenti|file)|cartella/.test(testo)){
+    impostaStatoVoce("Scegli la cartella nella finestra di Windows.");
+    parla("Scegli la cartella nella finestra di Windows.");
+    await esegui("/api/scegli-cartella");
+    if(datiCorrenti && datiCorrenti.compito){
+      impostaStatoVoce("Cartella scelta. Di' «approva» per elencarla in sola lettura.");
+      parla("Cartella scelta. Di approva per elencarla.");
+    }else{
+      impostaStatoVoce("Nessuna cartella scelta o compito non creato.");
+    }
+    return;
+  }
+  impostaStatoVoce("Non ho capito. Prova: «controlla il PC», «scegli cartella», «approva», «rifiuta», «stop» o «riattiva».");
+  parla("Non ho capito. Prova controlla il PC, scegli cartella, approva, rifiuta, stop o riattiva.");
+}
+
+function avviaAscolto(){
+  apriSezione("voce");
+  if(!riconoscimentoSupportato){
+    impostaStatoVoce("Riconoscimento vocale non disponibile in questa finestra. Scrivi il comando qui sotto: tutto il resto funziona uguale.");
+    return;
+  }
+  if(statoVoceAscolto) return;
+  if("speechSynthesis" in window) speechSynthesis.cancel();
+  riconoscimento = new RiconoscimentoVocale();
+  riconoscimento.lang = "it-IT";
+  riconoscimento.continuous = false;
+  riconoscimento.interimResults = true;
+  riconoscimento.maxAlternatives = 1;
+  let comandoInviato = false;
+  let erroreSegnalato = false;
+  riconoscimento.onstart = () =>
+    impostaStatoVoce("Ti ascolto… di' un comando.", true);
+  riconoscimento.onresult = evento => {
+    let parziale = "";
+    let finale = "";
+    for(let i = evento.resultIndex; i < evento.results.length; i++){
+      const risultato = evento.results[i];
+      if(risultato.isFinal) finale += risultato[0].transcript;
+      else parziale += risultato[0].transcript;
+    }
+    ultimaTrascrizione = `«${(finale || parziale).trim()}»`;
+    aggiornaVoceUI();
+    if(finale.trim() && !comandoInviato){
+      comandoInviato = true;
+      impostaStatoVoce("Comando ricevuto.");
+      gestisciComando(finale);
+    }
+  };
+  riconoscimento.onerror = evento => {
+    erroreSegnalato = true;
+    const messaggi = {
+      "not-allowed": "Permesso microfono negato. Consenti il microfono per questo sito nelle impostazioni del browser, oppure scrivi il comando qui sotto.",
+      "service-not-allowed": "Il browser ha bloccato il riconoscimento vocale. Controlla i permessi del microfono, oppure scrivi il comando qui sotto.",
+      "audio-capture": "Microfono non trovato o non disponibile. Controlla le cuffie, oppure scrivi il comando qui sotto.",
+      "no-speech": "Non ho sentito nulla. Tocca «Parla ora» e riprova vicino al microfono.",
+      "network": "Il servizio di riconoscimento del browser non risponde. Riprova o scrivi il comando qui sotto.",
+      "aborted": "Ascolto interrotto. Tocca «Parla ora» quando vuoi riprovare."
+    };
+    impostaStatoVoce(messaggi[evento.error] ||
+      "Riconoscimento non riuscito. Riprova o scrivi il comando qui sotto.");
+  };
+  riconoscimento.onend = () => {
+    if(statoVoceAscolto && !comandoInviato && !erroreSegnalato)
+      impostaStatoVoce("Ascolto finito senza comando. Tocca «Parla ora» per riprovare.");
+    else
+      aggiornaVoceUI();
+  };
+  try{ riconoscimento.start(); }
+  catch(_){
+    impostaStatoVoce("Non riesco ad aprire il microfono. Riprova o scrivi il comando qui sotto.");
+  }
+}
+
+async function esegui(percorso, corpoDati=null){
+  try{
+    const dati = await chiama(percorso, "POST", corpoDati);
+    aggiorna(dati);
+    return dati;
+  }catch(errore){
+    mostraErrore(errore.message);
+    try{ aggiorna(await chiama("/api/stato")); mostraErrore(errore.message); }catch(_){}
+    return null;
+  }
+}
+
+document.querySelectorAll("[data-apri]").forEach(elemento =>
+  elemento.addEventListener("click", () => apriSezione(elemento.dataset.apri)));
+$("btnChiudi").addEventListener("click", () => apriSezione("mappa"));
+$("nodoVoce").addEventListener("click", avviaAscolto);
+$("btnStato").addEventListener("click", () => esegui("/api/proponi-stato"));
+$("btnCartella").addEventListener("click", () => esegui("/api/scegli-cartella"));
+$("btnScreenshot").addEventListener("click", () => esegui("/api/proponi-screenshot"));
+$("btnInviaShot").addEventListener("click", () => esegui("/api/invia-screenshot"));
+$("btnScartaShot").addEventListener("click", () => esegui("/api/scarta-screenshot"));
+$("btnChiudiShot").addEventListener("click", () => $("anteprimaShot").classList.remove("aperta"));
+$("btnApprova").addEventListener("click", () => esegui("/api/approva"));
+$("btnRifiuta").addEventListener("click", () => esegui("/api/rifiuta"));
+$("btnChiudi").addEventListener("click", async () => { if(confirm("Chiudo S.R.E. sul Vapex? Potrai riaprirla dall\u2019icona desktop.")){ await esegui("/api/chiudi-istanza"); document.body.innerHTML = "<p style=\"color:#ffe9c4;font-family:sans-serif;padding:2rem\">S.R.E. chiusa. Puoi chiudere questa scheda.</p>"; }});
+$("btnStop").addEventListener("click", () => esegui("/api/stop"));
+$("btnRiattiva").addEventListener("click", () => esegui("/api/riattiva"));
+
+if("speechSynthesis" in window) speechSynthesis.getVoices();
+chiama("/api/stato").then(aggiorna).catch(errore => mostraErrore(errore.message));
+setInterval(() => chiama("/api/stato").then(aggiorna).catch(()=>{}), 5000);
+</script>
+</body>
+</html>

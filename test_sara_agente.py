@@ -1,0 +1,300 @@
+"""Test locali sicurezza, server loopback e collegamento Sara e aggiornamenti v0.6."""
+
+import http.client
+import json
+import queue
+import tempfile
+import threading
+import time
+from datetime import datetime, timedelta, timezone
+import unittest
+from pathlib import Path
+
+import hashlib
+import io
+import zipfile
+
+from sara_agente import (
+    ApplicazioneSRE,
+    controlla_manifest,
+    installa_pacchetto_aggiornamento,
+    valida_programma,
+    Compito,
+    ControlloSicurezza,
+    crea_server,
+    elenca_cartella,
+    formatta_byte,
+    scrivi_registro,
+    stato_sistema,
+)
+
+
+class TestSaraAgente(unittest.TestCase):
+    def test_formatta_byte(self):
+        self.assertEqual(formatta_byte(None), "—")
+        self.assertEqual(formatta_byte(512), "512 B")
+        self.assertEqual(formatta_byte(1536), "1,5 KB")
+
+    def test_elenco_cartella_sola_lettura(self):
+        with tempfile.TemporaryDirectory() as temporanea:
+            cartella = Path(temporanea)
+            (cartella / "documento.txt").write_text("prova", encoding="utf-8")
+            (cartella / "sottocartella").mkdir()
+            elementi = elenca_cartella(cartella)
+            self.assertEqual([e.nome for e in elementi], ["sottocartella", "documento.txt"])
+            self.assertEqual(elementi[1].dimensione, 5)
+            self.assertTrue((cartella / "documento.txt").exists())
+
+    def test_approvazione_esegue_solo_dopo_consenso(self):
+        eseguiti = []
+        controllo = ControlloSicurezza()
+        controllo.proponi(Compito("Prova", "Descrizione", lambda: eseguiti.append(True) or "fatto"))
+        self.assertEqual(eseguiti, [])
+        self.assertEqual(controllo.approva(), "fatto")
+        self.assertEqual(eseguiti, [True])
+
+    def test_stop_blocca_e_annulla(self):
+        controllo = ControlloSicurezza()
+        controllo.proponi(Compito("Prova", "Descrizione", lambda: "fatto"))
+        controllo.stop()
+        self.assertTrue(controllo.fermato)
+        self.assertIsNone(controllo.compito_in_attesa)
+        with self.assertRaises(RuntimeError):
+            controllo.proponi(Compito("Altra", "Descrizione", lambda: "fatto"))
+        controllo.riattiva()
+        controllo.proponi(Compito("Altra", "Descrizione", lambda: "fatto"))
+        self.assertEqual(controllo.rifiuta(), "Altra")
+
+    def test_stato_sistema_e_registro(self):
+        stato = stato_sistema()
+        self.assertIn("Sistema", stato)
+        self.assertIn("Disco libero", stato)
+        with tempfile.TemporaryDirectory() as temporanea:
+            percorso = Path(temporanea) / "registro.log"
+            scrivi_registro(["riga di prova"], percorso)
+            self.assertEqual(percorso.read_text(encoding="utf-8"), "riga di prova\n")
+
+    def test_server_solo_loopback_con_token_e_stop(self):
+        app = ApplicazioneSRE()
+        server = crea_server(app, "token-di-prova", queue.Queue())
+        self.assertEqual(server.server_address[0], "127.0.0.1")
+        filo = threading.Thread(target=server.serve_forever, daemon=True)
+        filo.start()
+        porta = server.server_address[1]
+        try:
+            def chiama(metodo, percorso, token=None):
+                connessione = http.client.HTTPConnection("127.0.0.1", porta, timeout=5)
+                intestazioni = {"Content-Type": "application/json"}
+                if token:
+                    intestazioni["X-SRE-Token"] = token
+                connessione.request(metodo, percorso, body="{}" if metodo == "POST" else None,
+                                    headers=intestazioni)
+                risposta = connessione.getresponse()
+                corpo = risposta.read()
+                connessione.close()
+                return risposta.status, corpo
+
+            codice, _ = chiama("GET", "/api/stato")
+            self.assertEqual(codice, 403)
+            codice, corpo = chiama("GET", "/", "token-di-prova")
+            self.assertEqual(codice, 200)
+            pagina = corpo.decode("utf-8")
+            self.assertIn("Una luce che collega", pagina)
+            self.assertIn("sfondo-sre.jpg", pagina)
+            self.assertIn("dati veri", pagina)
+            self.assertIn("Push-to-talk", pagina)
+            self.assertIn("SpeechRecognition", pagina)
+            self.assertIn('riconoscimento.lang = "it-IT"', pagina)
+            self.assertIn("riconoscimento.continuous = false", pagina)
+            self.assertIn("speechSynthesis", pagina)
+            self.assertNotIn("await if", pagina)
+            self.assertIn("può inviare l'audio a un servizio del browser", pagina)
+            self.assertIn("Programmi consentiti", pagina)
+            self.assertIn("seconda approvazione", pagina)
+            self.assertIn("Aggiornamenti S.R.E.", pagina)
+            self.assertIn("Nessun aggiornamento silenzioso", pagina)
+            self.assertIn("non la voce Sara di Muse", pagina)
+            for comando in ("controlla il PC", "scegli cartella", "approva",
+                            "rifiuta", "stop", "riattiva"):
+                self.assertIn(comando, pagina)
+            self.assertIn('class="nodo nodo-compito"', pagina)
+            self.assertIn('class="pannello compito-pannello"', pagina)
+            self.assertNotIn('class="nodo compito"', pagina)
+            self.assertIn(".nodo.nodo-compito{left:25.9%;top:58.55%;width:11.4%", pagina)
+            # I valori di esempio dell'immagine non sono nel codice reale:
+            # sono coperti dai pannelli veri sovrapposti.
+            for valore_finto in ("Organizza file nella cartella Documenti",
+                                 "6,4 / 16 GB", "martedì 21 maggio"):
+                self.assertNotIn(valore_finto, pagina)
+            codice, _ = chiama("GET", "/sfondo-sre.jpg")
+            self.assertEqual(codice, 403)
+            codice, corpo = chiama("GET", "/sfondo-sre.jpg", "token-di-prova")
+            self.assertEqual(codice, 200)
+            self.assertTrue(corpo.startswith(b"\xff\xd8"))  # JPEG locale
+            codice, corpo = chiama("POST", "/api/proponi-stato", "token-di-prova")
+            self.assertEqual(codice, 200)
+            self.assertEqual(json.loads(corpo)["compito"]["titolo"], "Controllo stato PC")
+            codice, corpo = chiama("POST", "/api/stop", "token-di-prova")
+            self.assertEqual(codice, 200)
+            dati = json.loads(corpo)
+            self.assertTrue(dati["fermato"])
+            self.assertIsNone(dati["compito"])
+        finally:
+            server.shutdown()
+            server.server_close()
+
+
+    def test_collegamento_sara_compito_solo_dopo_approvazione(self):
+        chiamate = []
+        scade = (datetime.now(timezone.utc) + timedelta(minutes=5)).isoformat()
+        def trasporto(percorso, metodo="GET", dati=None, device_id="", segreto=""):
+            chiamate.append((percorso, metodo, dati))
+            if percorso == "/sre/pair/register":
+                return {"ok": True}
+            if percorso == "/sre/pair/status":
+                return {"accoppiato": True}
+            if percorso == "/sre/device/poll":
+                return {"compito": {"id": "compito123", "tipo": "stato_pc", "scade_il": scade}}
+            if percorso == "/sre/device/result":
+                return {"ok": True}
+            return {}
+        with tempfile.TemporaryDirectory() as temporanea:
+            app = ApplicazioneSRE(Path(temporanea) / "collegamento.json", trasporto)
+            dati = app.genera_codice_accoppiamento()
+            self.assertEqual(len(dati["collegamento"]["codice"]), 8)
+            app.controlla_cloud_una_volta()
+            self.assertTrue(app.collegamento["accoppiato"])
+            app.controlla_cloud_una_volta()
+            self.assertEqual(app.istantanea()["compito"]["origine"], "Sara")
+            self.assertFalse(any(c[0] == "/sre/device/result" for c in chiamate))
+            app.approva()
+            risultati = [c for c in chiamate if c[0] == "/sre/device/result"]
+            self.assertEqual(risultati[-1][2]["stato"], "completato")
+            self.assertIn("Sistema", risultati[-1][2]["risultato"])
+
+
+    def test_programma_consentito_solo_exe_o_lnk(self):
+        with tempfile.TemporaryDirectory() as temporanea:
+            exe = Path(temporanea) / "Arduino.exe"; exe.write_bytes(b"MZ")
+            programma = valida_programma(str(exe))
+            self.assertEqual(programma["nome"], "Arduino")
+            txt = Path(temporanea) / "nota.txt"; txt.write_text("x")
+            with self.assertRaises(ValueError): valida_programma(str(txt))
+
+    def test_aggiornamento_hash_backup_e_rollback_dati(self):
+        pacchetto_io = io.BytesIO()
+        with zipfile.ZipFile(pacchetto_io, "w") as archivio:
+            archivio.writestr("sara_agente.py", "# v0.7")
+            archivio.writestr("interfaccia.html", "<html></html>")
+            archivio.writestr("sfondo-sre.jpg", b"\xff\xd8")
+        pacchetto = pacchetto_io.getvalue()
+        manifest = {"versione": "0.8", "sha256": hashlib.sha256(pacchetto).hexdigest(), "note": "prova"}
+        self.assertTrue(controlla_manifest(manifest)["disponibile"])
+        with self.assertRaises(ValueError):
+            controlla_manifest({**manifest, "pacchetto_url": "https://example.com/pacchetto.zip"})
+        ok = controlla_manifest({**manifest, "pacchetto_url": "https://github.com/smollox86x/sre-releases/releases/download/v0.8/SRE.zip"})
+        self.assertTrue(ok["pacchetto_url"].startswith("https://github.com/smollox86x/sre-releases/"))
+        with tempfile.TemporaryDirectory() as temporanea:
+            base = Path(temporanea); (base / "versions" / "0.6").mkdir(parents=True)
+            (base / "current.txt").write_text("0.6")
+            destinazione = installa_pacchetto_aggiornamento(pacchetto, manifest, base)
+            self.assertTrue((destinazione / "sara_agente.py").exists())
+            self.assertEqual((base / "current.txt").read_text(), "0.8")
+            self.assertEqual((base / "previous.txt").read_text(), "0.6")
+            self.assertEqual((base / "pending.txt").read_text(), "0.8")
+            with self.assertRaises(ValueError):
+                installa_pacchetto_aggiornamento(pacchetto + b"x", manifest, base)
+
+    def test_finestra_propria_e_aggiornamento_exe(self):
+        import sara_agente
+        codice = Path(__file__).with_name("sara_agente.py").read_text(encoding="utf-8")
+        self.assertIn("def apri_finestra_propria", codice)
+        self.assertIn("SRE-nuova.exe", codice)
+        self.assertIn("SRE-precedente.exe", codice)
+        self.assertTrue(sara_agente.cartella_risorse().name)
+        self.assertFalse(sara_agente.in_exe())
+
+    def test_screenshot_remoto_due_approvazioni(self):
+        import sara_agente
+        originale = sara_agente.cattura_screenshot_png
+        sara_agente.cattura_screenshot_png = lambda: (b"\x89PNGprova", 10, 5)
+        chiamate = []
+        scade = (datetime.now(timezone.utc) + timedelta(minutes=5)).isoformat()
+        def trasporto(percorso, metodo="GET", dati=None, device_id="", segreto=""):
+            chiamate.append((percorso, dati))
+            if percorso == "/sre/device/poll":
+                return {"compito": {"id": "shot12345", "tipo": "screenshot", "scade_il": scade}}
+            return {"ok": True}
+        try:
+            with tempfile.TemporaryDirectory() as temporanea:
+                stato = Path(temporanea) / "collegamento.json"
+                stato.write_text(json.dumps({"device_id":"vapex-prova","segreto":"x"*40,"accoppiato":True}))
+                app = ApplicazioneSRE(stato, trasporto)
+                app.controlla_cloud_una_volta()
+                app.approva()  # prima: solo cattura/anteprima
+                self.assertIsNotNone(app.screenshot_png)
+                self.assertFalse(any(c[0] == "/sre/device/result" for c in chiamate))
+                app.invia_screenshot_approvato()  # seconda approvazione separata
+                risultati = [c for c in chiamate if c[0] == "/sre/device/result"]
+                self.assertEqual(risultati[-1][1]["stato"], "completato")
+                self.assertIn("immagine_base64", risultati[-1][1]["risultato"])
+        finally:
+            sara_agente.cattura_screenshot_png = originale
+
+    def test_screenshot_locale_inviabile_seconda_approvazione(self):
+        import sara_agente
+        originale = sara_agente.cattura_screenshot_png
+        sara_agente.cattura_screenshot_png = lambda: (b"\x89PNGlocale", 12, 6)
+        chiamate = []
+        def trasporto(percorso, metodo="GET", dati=None, device_id="", segreto=""):
+            chiamate.append((percorso, dati)); return {"ok": True}
+        try:
+            with tempfile.TemporaryDirectory() as temporanea:
+                stato = Path(temporanea) / "collegamento.json"
+                stato.write_text(json.dumps({"device_id":"vapex-prova","segreto":"x"*40,"accoppiato":True}))
+                app = ApplicazioneSRE(stato, trasporto)
+                app.proponi_screenshot(); app.approva()
+                self.assertTrue(app.screenshot_meta["in_attesa_invio"])
+                self.assertFalse(any(c[0] == "/sre/device/result" for c in chiamate))
+                app.invia_screenshot_approvato()
+                risultato = [c for c in chiamate if c[0] == "/sre/device/result"][-1][1]
+                self.assertTrue(risultato["task_id"].startswith("locale-"))
+                self.assertIn("immagine_base64", risultato["risultato"])
+                html = (Path(__file__).parent / "interfaccia.html").read_text(encoding="utf-8")
+                self.assertIn("Invia screenshot a Sara", html)
+                self.assertIn("Scarta screenshot", html)
+                self.assertIn("Chiudi anteprima", html)
+                self.assertNotIn('btnInviaShot").style.display = shot.in_attesa_invio', html)
+        finally:
+            sara_agente.cattura_screenshot_png = originale
+
+    def test_nessuna_rete_esterna_o_shell_nel_codice(self):
+        codice = Path(__file__).with_name("sara_agente.py").read_text(encoding="utf-8")
+        vietati = (
+            "import subprocess",
+            "os.system",
+            "requests",
+            "shutil.rmtree",
+            "os.remove",
+            "os.unlink",
+            '("0.0.0.0"',
+            "http://www",
+        )
+        for termine in vietati:
+            self.assertNotIn(termine, codice)
+        self.assertIn('HOST_LOCALE = "127.0.0.1"', codice)
+        self.assertIn('URL_CLOUD = "https://cimice-cloud.macanitho.workers.dev"', codice)
+        html=(Path(__file__).parent/"interfaccia.html").read_text(encoding="utf-8")
+        self.assertIn("anteprimaShot",html); self.assertIn("btnInviaShot",html)
+        self.assertIn('TIPI_COMPITO_SARA = {"stato_pc", "elenco_cartella", "apri_programma", "screenshot"}', codice)
+        interfaccia = Path(__file__).with_name("interfaccia.html").read_text(encoding="utf-8")
+        self.assertNotIn("https://", interfaccia)
+        self.assertNotIn("http://", interfaccia)
+        self.assertNotIn("//cdn", interfaccia)
+        sfondo = Path(__file__).with_name("sfondo-sre.jpg")
+        self.assertTrue(sfondo.exists())
+        self.assertGreater(sfondo.stat().st_size, 100_000)
+
+
+if __name__ == "__main__":
+    unittest.main()
