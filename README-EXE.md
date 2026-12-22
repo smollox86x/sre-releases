@@ -1,4 +1,4 @@
-# S.R.E. 0.7.3 — vera app Windows .exe
+# S.R.E. 0.7.5 — vera app Windows .exe onedir
 
 Marco ha chiesto un `.exe` perché ZIP/VBS/HTML nel browser è confusionario.
 
@@ -7,15 +7,15 @@ Marco ha chiesto un `.exe` perché ZIP/VBS/HTML nel browser è confusionario.
 - Scarica **SRE-Setup.exe** una volta, doppio clic, avanti: icona **S.R.E.** sul desktop.
 - Doppio clic sull'icona: si apre la **finestra S.R.E.** (WebView2, motore di Edge già in Windows 11). Niente browser, niente schede, niente finestra nera, niente Python da installare.
 - Stesse funzioni sicure 0.6.3: stato PC, cartella autorizzata, programmi consentiti, screenshot con doppia approvazione, compito Sara con Approva/Rifiuta, STOP, **Chiudi S.R.E.**, accoppiamento invariato (segreto resta sul Vapex).
-- Aggiornamenti: come ora da GitHub Releases, ma il pacchetto è il nuovo `SRE.exe`: S.R.E. lo scarica solo col clic **Aggiorna**, verifica SHA-256, al riavvio si sostituisce da sola e tiene `SRE-precedente.exe` per tornare indietro.
-- **Voce:** nella finestra WebView2 il riconoscimento vocale del browser potrebbe non esserci (in Chrome c'era). Se manca, S.R.E. lo dice e resta il campo scritto; risposte vocali da verificare sul Vapex. È il punto da provare per primo; in caso, fase 2 = riconoscimento vocale Windows nativo.
+- Aggiornamenti: da GitHub Releases, pacchetto `SRE-Setup.exe`: S.R.E. lo scarica solo col clic **Aggiorna**, verifica SHA-256 e al riavvio l'installer silenzioso aggiorna e riapre S.R.E. da sola. Dalla 0.7.4: **Permessi → Aggiorna**, poi si apre l'installer 0.7.5 una volta sola (Avanti → Installa → Fine); se compare il vecchio avviso cartella temporanea, premi **OK**: dalla 0.7.5 onedir non torna più.
+- **Voce:** riconoscimento Windows nativo italiano (System.Speech) isolato in PowerShell STA: se microfono o riconoscitore mancano, errore in italiano nel Registro e **S.R.E. resta aperta**; resta sempre il campo scritto.
 - **Firma:** niente firma commerciale (costa centinaia di euro/anno): SmartScreen può avvisare al primo download con "Ulteriori informazioni → Esegui comunque". Non disattivare SmartScreen in generale.
 
 ## Perché PyInstaller + pywebview (e non Tauri/Electron)
 
 - Stesso motore Python già provato e testato: nessuna riscrittura delle protezioni.
 - Tauri = riscrivere tutto in Rust; Electron = riscrivere in JavaScript e ~150 MB. Entrambi perderebbero le prove già fatte sul Vapex.
-- PyInstaller impacchetta Python+interfaccia+sfondo in un solo `SRE.exe` (~30-50 MB stimati); pywebview usa WebView2 di sistema, niente Chromium extra.
+- PyInstaller **onedir**: `SRE.exe` + cartella `_internal` stabile installata da Inno Setup; pywebview usa WebView2 di sistema. Niente onefile: l'estrazione temporanea `_MEI...` causava "Failed to remove temporary directory" alla chiusura/riavvio.
 
 ## Dove si costruisce l'.exe (qui non si può)
 
@@ -26,14 +26,14 @@ L'ambiente di Sara è Linux: PyInstaller **non** può creare un .exe Windows da 
 
 ## File nuovi
 
-- `SRE.spec` — ricetta PyInstaller (un file, icona, niente console).
+- `SRE.spec` — ricetta PyInstaller onedir (icona, niente console, niente _MEI).
 - `requirements-build.txt`, `build-exe.bat` — build locale Vapex.
 - `SRE-Setup.iss` — installer Inno Setup (icona desktop, disinstallazione, senza diritti amministratore).
 - `.github/workflows/build-exe.yml` — build automatica a ogni tag `v*`.
 
 ## Prova sul Vapex (checklist)
 
-1. Installa `SRE-Setup.exe`, apri dall'icona: finestra propria v0.7.3, grafica approvata.
+1. Installa `SRE-Setup.exe`, apri dall'icona: finestra propria v0.7.5, grafica approvata.
 2. Stato PC, aggiungi programma consentito e aprilo, screenshot locale → Invia a Sara.
 3. Nodo Voce: verifica riconoscimento e risposte vocali in WebView2.
 4. Chiudi S.R.E. e riapri dall'icona; seconda apertura non duplica.

@@ -392,6 +392,7 @@ function contenutoCassetto(sezione, dati){
     if(statoVoceAscolto) stato.classList.add("ascolto");
     const riga = el("div", undefined, "voce-riga");
     const parla = el("button", statoVoceAscolto ? "● Sto ascoltando…" : "🎙 Parla ora");
+    parla.type = "button";
     parla.id = "btnParla";
     parla.disabled = statoVoceAscolto || !riconoscimentoSupportato;
     parla.addEventListener("click", avviaAscolto);
@@ -645,6 +646,7 @@ function impostaStatoVoce(testo, ascolto=false){
 }
 
 function parla(testo){
+  try{
   if(!risposteVocali || !("speechSynthesis" in window)) return;
   speechSynthesis.cancel();
   const frase = new SpeechSynthesisUtterance(testo);
@@ -656,6 +658,7 @@ function parla(testo){
     /elsa|isabella|alice|federica|giulia|paola|female|donna/i.test(voce.name));
   frase.voice = femminile || italiane[0] || null;
   speechSynthesis.speak(frase);
+  }catch(_){ /* La risposta vocale non deve mai chiudere S.R.E. */ }
 }
 
 async function gestisciComando(testoOriginale){
@@ -752,14 +755,17 @@ async function gestisciComando(testoOriginale){
 async function avviaAscolto(){
   apriSezione("voce");
   if(statoVoceAscolto) return;
-  if("speechSynthesis" in window) speechSynthesis.cancel();
+  try{ if("speechSynthesis" in window) speechSynthesis.cancel(); }catch(_){}
   impostaStatoVoce("Ti ascolto… di' un comando.", true);
   try{
     const dati = await chiama("/api/ascolta-voce", "POST", {});
     impostaStatoVoce("Comando ricevuto.");
     if(dati.testo) await gestisciComando(dati.testo);
   }catch(errore){
-    impostaStatoVoce(errore.message || "Voce Windows non disponibile. Scrivi il comando qui sotto.");
+    impostaStatoVoce((errore.message || "Voce Windows non disponibile.") + " S.R.E. resta aperta: riprova o scrivi il comando qui sotto.");
+  }finally{
+    statoVoceAscolto = false;
+    aggiornaVoceUI();
   }
   return;
   if("speechSynthesis" in window) speechSynthesis.cancel();
@@ -841,7 +847,7 @@ $("btnChiudi").addEventListener("click", async () => { if(confirm("Chiudo S.R.E.
 $("btnStop").addEventListener("click", () => esegui("/api/stop"));
 $("btnRiattiva").addEventListener("click", () => esegui("/api/riattiva"));
 
-if("speechSynthesis" in window) speechSynthesis.getVoices();
+try{ if("speechSynthesis" in window) speechSynthesis.getVoices(); }catch(_){}
 chiama("/api/stato").then(aggiorna).catch(errore => mostraErrore(errore.message));
 setInterval(() => chiama("/api/stato").then(aggiorna).catch(()=>{}), 5000);
 </script>

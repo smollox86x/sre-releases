@@ -227,6 +227,38 @@ class TestSaraAgente(unittest.TestCase):
             finally:
                 sara_agente.cartella_risorse = originale
 
+    def test_075_onedir_voce_isolata_e_updater_setup(self):
+        codice = Path(__file__).with_name("sara_agente.py").read_text(encoding="utf-8")
+        spec = Path(__file__).with_name("SRE.spec").read_text(encoding="utf-8")
+        iss = Path(__file__).with_name("SRE-Setup.iss").read_text(encoding="utf-8")
+        workflow = (Path(__file__).parent / ".github" / "workflows" / "build-exe.yml").read_text(encoding="utf-8")
+        # Onedir: niente estrazione _MEI, niente errore rimozione temporanea.
+        self.assertIn("exclude_binaries=True", spec)
+        self.assertIn("COLLECT(", spec)
+        self.assertNotIn("runtime_tmpdir", spec)
+        self.assertIn("recursesubdirs", iss)
+        self.assertIn("CloseApplications=yes", iss)
+        self.assertIn('dist\\SRE\\*', iss)
+        # Updater 0.7.5: pacchetto installer verificato, lancio silenzioso una volta.
+        self.assertIn("/sre-setup.exe", codice)
+        self.assertIn("SRE-Setup-nuovo.exe", codice)
+        self.assertIn("SRE-Setup-applicato.exe", codice)
+        self.assertIn('"/SILENT"', codice)
+        self.assertIn("pacchetto_url = \"https://github.com/", workflow)
+        self.assertIn("/SRE-Setup.exe\"", workflow)
+        self.assertIn("--prova-avvio", workflow)
+        self.assertIn("fail_on_unmatched_files: true", workflow)
+        # Voce: STA, gruppo processi nuovo, ambiente pulito, log italiano.
+        self.assertIn('"-STA"', codice)
+        self.assertIn("CREATE_NEW_PROCESS_GROUP", codice)
+        self.assertIn("_ambiente_senza_pyinstaller", codice)
+        self.assertIn("InstalledRecognizers", codice)
+        self.assertIn("S.R.E. resta aperta", codice)
+        self.assertIn("def ascolta_voce(self)", codice)
+        html = Path(__file__).with_name("interfaccia.html").read_text(encoding="utf-8")
+        self.assertIn('parla.type = "button"', html)
+        self.assertIn("S.R.E. resta aperta: riprova", html)
+
     def test_screenshot_remoto_due_approvazioni(self):
         import sara_agente
         originale = sara_agente.cattura_screenshot_png

@@ -1,4 +1,6 @@
-# PyInstaller: un solo SRE.exe, finestra propria, icona S.R.E.
+# PyInstaller ONEDIR (0.7.5): SRE.exe + cartella _internal stabile.
+# Niente estrazione temporanea _MEI: era la causa di
+# "Failed to remove temporary directory" con WebView2.
 # Build SOLO su Windows (Vapex o GitHub Actions windows-latest).
 a = Analysis(
     ["sara_agente.py"],
@@ -15,13 +17,21 @@ pyz = PYZ(a.pure)
 exe = EXE(
     pyz,
     a.scripts,
-    a.binaries,
-    a.datas,
     [],
+    exclude_binaries=True,
     name="SRE",
     debug=False,
     strip=False,
     upx=False,
     console=False,          # niente finestra nera
     icon="SRE.ico",
+)
+coll = COLLECT(
+    exe,
+    a.binaries,
+    a.datas,
+    strip=False,
+    upx=False,
+    upx_exclude=[],
+    name="SRE",
 )
