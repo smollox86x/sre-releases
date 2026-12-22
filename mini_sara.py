@@ -1588,30 +1588,29 @@ def esegui_overlay_mini_sara(indirizzo_stato: str) -> int:
                              font=("Segoe UI", 12, "bold"), justify="center")
     sotto = tela.create_text(larghezza // 2, 78, text="Mini Sara · Livello 3",
                              fill="#7a5a35", font=("Segoe UI", 9, "bold"))
-    anello = tela.create_oval(larghezza // 2 - 75, 500, larghezza // 2 + 75, 528,
-                              outline="#f5a623", width=3)
-    immagine = tk.PhotoImage(data=AVATAR_MINI_SARA_PNG_BASE64)
-    sara = tela.create_image(larghezza // 2, 305, image=immagine)
-    # 0.9.9 Mini Sara dinamica come app Muse: respiro/galleggiamento,
-    # battito occhi (palpebre sulla foto vera), saluto/saltellino a
-    # comparsa e fine compito, anello pulsante al lavoro, hover/clic.
+    # Niente sfondo/alone/anello colorati: solo Sara (approvato da Marco).
+    # Fotogrammi animati veri approvati in anteprima (idle/saluta/lavoro/finito)
+    try:
+        from mini_sara_fotogrammi import FOTOGRAMMI_MINI_SARA
+        fotogrammi = {k: [tk.PhotoImage(data=f) for f in v]
+                      for k, v in FOTOGRAMMI_MINI_SARA.items()}
+    except Exception:
+        fotogrammi = {}
+    immagine = (fotogrammi.get("saluta") or [tk.PhotoImage(data=AVATAR_MINI_SARA_PNG_BASE64)])[0]
+    sara = tela.create_image(larghezza // 2, 320, image=immagine)
+    animazione = {"nome": "saluta", "indice": 0, "ultimo": time.time(),
+                  "fino_a": time.time() + 2.7}
+    # 0.9.10 Mini Sara dinamica (correzione su prova dal vivo di Marco):
+    # si muove TUTTA la figura vera - galleggiamento/respiro visibile,
+    # ondeggio laterale, inclinazione dolce verso il mouse, saltellino
+    # di saluto e fine compito, anello pulsante, scintille orbitanti.
+    # NESSUN elemento facciale disegnato sopra l'immagine: niente
+    # (erano inquietanti, parola di Marco: mai piu sul viso).
     # Solo item canvas leggeri nel processo separato: niente fuoco rubato.
-    palpebre = []
-    for cx in (157, 194):  # occhi avatar 144x390 centrato in (165,305)
-        palpebre.append(tela.create_oval(cx - 10, 166, cx + 10, 182,
-                                         fill="#f4c69c", outline="",
-                                         state="hidden"))
-        palpebre.append(tela.create_arc(cx - 10, 166, cx + 10, 184,
-                                        start=180, extent=180,
-                                        outline="#3a2415", width=2,
-                                        style="arc", state="hidden"))
-    scintille = [tela.create_text(x, y, text="✦", fill="#ffd27a",
-                                  font=("Segoe UI", 14, "bold"),
-                                  state="hidden")
-                 for x, y in ((72, 170), (258, 150), (92, 300), (244, 320))]
     anim = {"inizio": time.time(), "salto_da": time.time(),
             "hover": False, "premuta": False, "lavoro": False,
-            "approvazione": False, "messaggio_prec": ""}
+            "approvazione": False, "messaggio_prec": "",
+            "inclinazione": 0.0, "inclinazione_y": 0.0}
     timer = tela.create_text(92, 542, text="Livello 3 · --:--", fill="#ffd27a",
                              font=("Segoe UI", 10, "bold"))
 
@@ -1719,7 +1718,9 @@ def esegui_overlay_mini_sara(indirizzo_stato: str) -> int:
                     if any(p in messaggio.lower() for p in
                            ("completato", "finito", "fatto", "riuscita",
                             "approvato: vado")):
-                        saltellino()  # fine compito: saltellino felice
+                        saltellino()
+                        animazione.update(nome="finito", indice=0,
+                                          fino_a=time.time() + 2.4)
                     anim["messaggio_prec"] = messaggio
                 tela.itemconfig(sotto, text=(
                     "Marco, approvi da qui? Clic su di me per S.R.E."
@@ -1746,45 +1747,51 @@ def esegui_overlay_mini_sara(indirizzo_stato: str) -> int:
                                     f"+{int(posizione.get('y', y0))}")
         except queue.Empty:
             pass
-        # Animazione fluida leggera (~20 fps, solo canvas): respiro,
-        # galleggiamento, saltellino, battito occhi, anello pulsante.
+        # Animazione fluida leggera (~25 fps, solo canvas): movimento
+        # dell'INTERA figura, nessun elemento sul viso.
         ora = time.time(); t = ora - anim["inizio"]
-        respiro = 3.0 * math.sin(t * 1.7)          # respiro/galleggia
-        ondeggio = 1.6 * math.sin(t * 0.9)          # lieve sway laterale
+        # Scelta fotogrammi: saluta/finito a tempo, lavoro se attiva, riposo altrimenti
+        if ora >= animazione["fino_a"]:
+            desiderata = "lavoro" if anim["lavoro"] else "riposo"
+            if animazione["nome"] != desiderata:
+                animazione.update(nome=desiderata, indice=0)
+        sequenza = fotogrammi.get(animazione["nome"]) or []
+        if sequenza and ora - animazione["ultimo"] >= 0.166:
+            animazione["ultimo"] = ora
+            animazione["indice"] = (animazione["indice"] + 1) % len(sequenza)
+            tela.itemconfig(sara, image=sequenza[animazione["indice"]])
+        # Galleggiamento/respiro ben visibile + ondeggio laterale lento.
+        respiro = 8.0 * math.sin(t * 1.9)
+        respiro2 = 2.5 * math.sin(t * 3.8 + 0.7)
+        ondeggio = 6.0 * math.sin(t * 1.05)
+        # Inclinazione dolce verso il mouse ovunque sia sullo schermo:
+        # Sara si sporge appena verso il cursore, con smorzamento.
+        try:
+            mx = radice.winfo_pointerx() - (radice.winfo_x() + larghezza // 2)
+            my = radice.winfo_pointery() - (radice.winfo_y() + 300)
+        except Exception:
+            mx = my = 0
+        obiettivo_x = max(-11.0, min(11.0, mx / 55.0))
+        obiettivo_y = max(-6.0, min(6.0, my / 90.0))
+        anim["inclinazione"] += (obiettivo_x - anim["inclinazione"]) * 0.08
+        anim["inclinazione_y"] += (obiettivo_y - anim["inclinazione_y"]) * 0.08
+        inclinazione = anim["inclinazione"]
+        # Saltellino di saluto/fine compito: salita, lieve dondolio
+        # laterale in aria e atterraggio morbido.
         salto_t = ora - anim["salto_da"]
-        salto = (-16 * math.sin(math.pi * salto_t / 0.65)
-                 if salto_t < 0.65 else 0.0)        # saluto/fine compito
-        sollevata = -5 if anim["hover"] else 0
-        schiacciata = 5 if anim["premuta"] else 0
-        dy = respiro + salto + sollevata + schiacciata
-        tela.coords(sara, larghezza // 2 + ondeggio, 305 + dy)
-        # Battito occhi: palpebre 140 ms ogni ~3,8 s, seguono Sara.
-        chiusi = (t % 3.8) > 3.66
-        for i, item in enumerate(palpebre):
-            cx = (157, 157, 194, 194)[i] + ondeggio
-            tela.coords(item, cx - 10, 166 + dy, cx + 10,
-                        (184 if i % 2 else 182) + dy)
-            tela.itemconfig(item, state="normal" if chiusi else "hidden")
-        # Anello: pulsa al lavoro, forte in approvazione, calmo a riposo.
-        velocita = 5.0 if anim["approvazione"] else 3.2 if anim["lavoro"] else 1.4
-        ampiezza = 13 if anim["approvazione"] else 9 if anim["lavoro"] else 4
-        raggio = 75 + ampiezza * (0.5 + 0.5 * math.sin(t * velocita))
-        if anim["hover"]:
-            raggio += 5
-        tela.coords(anello, larghezza // 2 - raggio, 514 - raggio * 0.19,
-                    larghezza // 2 + raggio, 514 + raggio * 0.19)
-        tela.itemconfig(anello, width=4 if (anim["hover"] or
-                                            anim["approvazione"]) else 3,
-                        outline="#ffcf3f" if anim["approvazione"]
-                        else "#ffd27a" if anim["hover"] else "#f5a623")
-        # Scintille solo durante saluto/saltellino.
-        for i, item in enumerate(scintille):
-            visibile = salto_t < 0.65
-            tela.itemconfig(item, state="normal" if visibile else "hidden")
-            if visibile:
-                bx, by = ((72, 170), (258, 150), (92, 300), (244, 320))[i]
-                tela.coords(item, bx, by - 18 * salto_t)
-        radice.after(50, applica)
+        if salto_t < 0.8:
+            fase = salto_t / 0.8
+            salto = -30 * math.sin(math.pi * fase)
+            dondolio = 7 * math.sin(2 * math.pi * fase) * (1 - fase)
+        else:
+            salto = dondolio = 0.0
+        sollevata = -7 if anim["hover"] else 0
+        schiacciata = 6 if anim["premuta"] else 0
+        dx = ondeggio + inclinazione + dondolio
+        dy = respiro + respiro2 + salto + sollevata + schiacciata \
+            + anim["inclinazione_y"]
+        tela.coords(sara, larghezza // 2 + dx, 320 + dy)
+        radice.after(40, applica)
 
     def primo_piano():
         try:
@@ -1812,6 +1819,7 @@ def esegui_overlay_mini_sara(indirizzo_stato: str) -> int:
         anim["premuta"] = False
         if trascina["su_sara"] and not trascina["mosso"]:
             saltellino()
+            animazione.update(nome="saluta", indice=0, fino_a=time.time() + 2.7)
             threading.Thread(target=lambda: _sicuro("/api/mostra-finestra", {}),
                              daemon=True).start()
 
@@ -1822,7 +1830,7 @@ def esegui_overlay_mini_sara(indirizzo_stato: str) -> int:
     tela.bind("<ButtonPress-1>", premi)
     tela.bind("<B1-Motion>", muovi)
     tela.bind("<ButtonRelease-1>", rilascia)
-    radice.after(50, applica)
+    radice.after(40, applica)
     radice.after(2000, primo_piano)
     radice.mainloop()
     vivo["ok"] = False
