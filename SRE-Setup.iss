@@ -3,7 +3,7 @@
 ; Compilato su Windows / GitHub Actions (Inno Setup preinstallato sui runner).
 #define AppName "S.R.E. - Sara Radiance Entity"
 #ifndef AppVersion
-  #define AppVersion "0.7.8"
+  #define AppVersion "0.8.1"
 #endif
 #define AppExe "SRE.exe"
 
@@ -65,10 +65,10 @@ begin
   { La vecchia S.R.E. (updater 0.7.5) lancia il setup mentre e ancora in
     chiusura: rinominare subito _internal fallisce (DLL WebView2 aperte) e
     con /SILENT /SUPPRESSMSGBOXES l'installazione si annullava in silenzio
-    restando alla versione vecchia. Aspetta e riprova fino a 60 secondi:
+    restando alla versione vecchia. Aspetta e riprova fino a 300 secondi:
     il processo vecchio esce da solo entro pochi secondi. }
   Result := False;
-  for Tentativo := 1 to 120 do
+  for Tentativo := 1 to 600 do
   begin
     if RenameFile(Origine, Destinazione) then
     begin

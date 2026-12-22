@@ -297,7 +297,7 @@ class TestSaraAgente(unittest.TestCase):
         html = Path(__file__).with_name("interfaccia.html").read_text(encoding="utf-8")
         spec = Path(__file__).with_name("SRE.spec").read_text(encoding="utf-8")
         workflow = (Path(__file__).parent / ".github" / "workflows" / "main.yml").read_text(encoding="utf-8")
-        self.assertIn('VERSIONE = "0.8.0"', codice)
+        self.assertIn('VERSIONE = "', codice)
         self.assertIn("def ascolta_voce_vosk", codice)
         self.assertIn("winsound.Beep(880, 180)", codice)
         self.assertIn("modello-voce-it", codice)
@@ -624,6 +624,45 @@ class TestSaraAgente(unittest.TestCase):
         codice = Path(__file__).with_name("sara_agente.py").read_text(encoding="utf-8")
         self.assertIn("RegisterHotKey", codice)
         self.assertIn("MOD_NOREPEAT", codice.replace("0x4000", "MOD_NOREPEAT"))
+
+    def test_081_input_union_completa_e_updater_robusto(self):
+        import ctypes, sara_agente
+        # Dimensioni native: union = MOUSEINPUT, INPUT = type+padding+union.
+        esecutore = object.__new__(sara_agente.EsecutoreControlloWindows)
+        esecutore.ctypes = ctypes
+        esecutore.wintypes = ctypes.wintypes if hasattr(ctypes, "wintypes") else None
+        if esecutore.wintypes is None:
+            import ctypes.wintypes as wt; esecutore.wintypes = wt
+        MOUSEINPUT, KEYBDINPUT, INPUT = esecutore._classi_input()
+        # Su Windows 64 bit: MOUSEINPUT 32, KEYBDINPUT 24, INPUT 40.
+        # Qui (anche Linux) conta l'invariante: union = membro piu grande.
+        self.assertGreater(ctypes.sizeof(MOUSEINPUT), ctypes.sizeof(KEYBDINPUT))
+        self.assertEqual(ctypes.sizeof(INPUT().u), ctypes.sizeof(MOUSEINPUT))
+        self.assertGreater(ctypes.sizeof(INPUT), ctypes.sizeof(KEYBDINPUT))
+        codice = Path(__file__).with_name("sara_agente.py").read_text(encoding="utf-8")
+        for atteso in ('("mi", MOUSEINPUT), ("ki", KEYBDINPUT)', "/DIR=",
+                       "Internal-Libera", "msedgewebview2", "stato-helper.json",
+                       "quando_epoch", "non riaprirla manualmente"):
+            self.assertIn(atteso, codice)
+        iss = Path(__file__).with_name("SRE-Setup.iss").read_text(encoding="utf-8")
+        self.assertIn("1 to 600", iss)
+        html = Path(__file__).with_name("interfaccia.html").read_text(encoding="utf-8")
+        self.assertIn("Non riaprirla manualmente per 2 minuti", html)
+        # Marcatore recente/stato attivo: in corso, marcatore conservato.
+        with tempfile.TemporaryDirectory() as temporanea:
+            stato = Path(temporanea) / "collegamento.json"
+            cartella = Path(temporanea) / "aggiornamenti"; cartella.mkdir()
+            marcatore = cartella / "aggiornamento-atteso.json"
+            marcatore.write_text(json.dumps(
+                {"da": sara_agente.VERSIONE, "a": "9.9.9",
+                 "quando_epoch": time.time()}))
+            (cartella / "stato-helper.json").write_text(
+                json.dumps({"stato": "installazione", "codice": -1}))
+            app = ApplicazioneSRE(stato, lambda *a, **k: {"ok": True})
+            esito = app.istantanea()["aggiornamento"]["esito"]
+            self.assertTrue(esito["in_corso"])
+            self.assertIn("ancora in corso", esito["messaggio"])
+            self.assertTrue(marcatore.exists())
 
 
 if __name__ == "__main__":

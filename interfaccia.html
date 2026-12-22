@@ -679,7 +679,7 @@ function contenutoCassetto(sezione, dati){
     if(!upd.installata){
       updBox.append(el("p", "Installazione non rilevata: usa SRE-Setup.exe una sola volta. Poi icona desktop, niente ZIP, niente BAT, niente browser.", "testo"));
     }else if(prog.fase && !["nessuna","errore"].includes(prog.fase)){
-      updBox.append(el("p", "Aggiornamento in corso: non chiudere S.R.E. finché non si riavvia da sola.", "testo"));
+      updBox.append(el("p", "Aggiornamento in corso: S.R.E. si chiuderà e si riaprirà da sola. Non riaprirla manualmente per 2 minuti.", "testo"));
     }else if(upd.pronto_riavvio){
       updBox.append(el("p", "Aggiornamento o rollback pronto. Riavvia S.R.E. per usarlo; la versione precedente resta salvata.", "testo"));
       const riavvia = el("button", "Riavvia S.R.E. ora");
