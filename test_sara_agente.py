@@ -888,7 +888,7 @@ class TestSaraAgente(unittest.TestCase):
 
     def test_090_ui_ponte_api_e_versione(self):
         import sara_agente
-        self.assertEqual(sara_agente.VERSIONE, "0.9.5")
+        self.assertEqual(sara_agente.VERSIONE, "0.9.6")
         html = Path(__file__).with_name("interfaccia.html").read_text(encoding="utf-8")
         for atteso in ("Telefono ponte", 'id = "ponteUrl"', 'id = "ponteToken"',
                        "Salva ponte", "Prova ponte", "/api/imposta-ponte",
@@ -935,7 +935,7 @@ class TestSaraAgente(unittest.TestCase):
 
     def test_094_interfaccia_uguale_anteprima_approvata(self):
         import sara_agente
-        self.assertEqual(sara_agente.VERSIONE, "0.9.5")
+        self.assertEqual(sara_agente.VERSIONE, "0.9.6")
         html = Path(__file__).with_name("interfaccia.html").read_text(encoding="utf-8")
         # Layout anteprima approvata: barra alta, moduli, nucleo S, frase,
         # pannelli inclinati, barra inferiore sempre visibile con STOP.
@@ -976,14 +976,14 @@ class TestSaraAgente(unittest.TestCase):
                        "disco_libero", "disco_percento_usato"):
             self.assertIn(chiave, metriche)
         iss = Path(__file__).with_name("SRE-Setup.iss").read_text(encoding="utf-8")
-        self.assertIn('#define AppVersion "0.9.5"', iss)
+        self.assertIn('#define AppVersion "0.9.6"', iss)
 
 
     def test_095_mini_sara_vera_fumetto_e_ciclo_livello3(self):
         import base64
         import sara_agente
         from mini_sara import AVATAR_MINI_SARA_BASE64, PAGINA_MINI_SARA
-        self.assertEqual(sara_agente.VERSIONE, "0.9.5")
+        self.assertEqual(sara_agente.VERSIONE, "0.9.6")
         # Avatar vero incorporato testo base64: WebP trasparente, niente binari repo.
         avatar = base64.b64decode(AVATAR_MINI_SARA_BASE64, validate=True)
         self.assertTrue(avatar.startswith(b"RIFF") and b"WEBP" in avatar[:16])
@@ -994,8 +994,8 @@ class TestSaraAgente(unittest.TestCase):
                        "galleggia", "Sara a corpo intero"):
             self.assertIn(atteso, PAGINA_MINI_SARA)
         codice = Path(__file__).with_name("sara_agente.py").read_text(encoding="utf-8")
-        for atteso in ("FINESTRA_MINI_SARA", "frameless=True", "on_top=True",
-                       "transparent=True", "hidden=True", "HWND_TOPMOST",
+        for atteso in ("PROCESSO_MINI_SARA", "--mini-sara-overlay",
+                       "esegui_overlay_mini_sara", "ShowWindowAsync",
                        "minimizza_finestra_app()", "mostra_mini_sara()",
                        "nascondi_mini_sara()", "sposta_mini_per_approvazione()",
                        '"/mini-sara"', '"/api/mini-sara"'):
@@ -1052,7 +1052,61 @@ class TestSaraAgente(unittest.TestCase):
         html = Path(__file__).with_name("interfaccia.html").read_text(encoding="utf-8")
         self.assertIn("Mini Sara vera a corpo intero", html)
         iss = Path(__file__).with_name("SRE-Setup.iss").read_text(encoding="utf-8")
-        self.assertIn('#define AppVersion "0.9.5"', iss)
+        self.assertIn('#define AppVersion "0.9.6"', iss)
+
+    def test_096_mini_sara_non_blocca_mai_sre(self):
+        import sara_agente
+        self.assertEqual(sara_agente.VERSIONE, "0.9.6")
+        codice = Path(__file__).with_name("sara_agente.py").read_text(encoding="utf-8")
+        mini = Path(__file__).with_name("mini_sara.py").read_text(encoding="utf-8")
+        # Regressione blocco 0.9.5: niente seconda finestra WebView2,
+        # niente evaluate_js sincrono, niente UPDATENOW.
+        for assente in ("FINESTRA_MINI_SARA", "transparent=True",
+                        "evaluate_js", "RDW_UPDATENOW", "UpdateWindow"):
+            self.assertNotIn(assente, codice)
+        self.assertEqual(codice.count("webview.create_window"), 1)
+        for atteso in ("PROCESSO_MINI_SARA", "--mini-sara-overlay",
+                       "ShowWindowAsync", "MINI_SARA_RIPROVA_DOPO",
+                       "posizione_richiesta"):
+            self.assertIn(atteso, codice)
+        for atteso in ("PROCESSO SEPARATO", "queue.Queue(maxsize=1)",
+                       "timeout=2", "-topmost", "AVATAR_MINI_SARA_PNG_BASE64"):
+            self.assertIn(atteso, mini)
+        # Overlay bloccato: mostra/nascondi ritornano subito.
+        class ProcessoBloccato:
+            def __init__(self): self.terminato = False
+            def poll(self): return None
+            def terminate(self): self.terminato = True
+            def wait(self, timeout=None): raise TimeoutError
+            def kill(self): self.terminato = True
+        originale = sara_agente.PROCESSO_MINI_SARA
+        indirizzo = sara_agente.INDIRIZZO_MINI_SARA[0]
+        riprova = sara_agente.MINI_SARA_RIPROVA_DOPO[0]
+        try:
+            bloccato = ProcessoBloccato()
+            sara_agente.PROCESSO_MINI_SARA = bloccato
+            inizio = time.time(); sara_agente.mostra_mini_sara()
+            self.assertLess(time.time() - inizio, 0.5)
+            inizio = time.time(); sara_agente.nascondi_mini_sara()
+            self.assertLess(time.time() - inizio, 0.5)
+            self.assertIsNone(sara_agente.PROCESSO_MINI_SARA)
+            # Fallback: Popen che esplode non solleva e mette cooldown.
+            sara_agente.INDIRIZZO_MINI_SARA[0] = "http://127.0.0.1:1/api/mini-sara?token=x"
+            sara_agente.MINI_SARA_RIPROVA_DOPO[0] = 0
+            vero_popen = sara_agente.subprocess.Popen
+            sara_agente.subprocess.Popen = lambda *a, **k: (_ for _ in ()).throw(OSError("guasto"))
+            try:
+                sara_agente.mostra_mini_sara()
+            finally:
+                sara_agente.subprocess.Popen = vero_popen
+            self.assertIsNone(sara_agente.PROCESSO_MINI_SARA)
+            self.assertGreater(sara_agente.MINI_SARA_RIPROVA_DOPO[0], time.time())
+        finally:
+            sara_agente.PROCESSO_MINI_SARA = originale
+            sara_agente.INDIRIZZO_MINI_SARA[0] = indirizzo
+            sara_agente.MINI_SARA_RIPROVA_DOPO[0] = riprova
+        iss = Path(__file__).with_name("SRE-Setup.iss").read_text(encoding="utf-8")
+        self.assertIn('#define AppVersion "0.9.6"', iss)
 
 
 if __name__ == "__main__":

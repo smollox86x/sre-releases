@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""S.R.E. - Sara Radiance Entity, agente locale personale, versione 0.9.5.
+"""S.R.E. - Sara Radiance Entity, agente locale personale, versione 0.9.6.
 
 Interfaccia HTML/CSS/JS locale sull'immagine calda approvata da Marco,
 servita solo su 127.0.0.1 da Python standard library. I valori veri e
@@ -14,9 +14,10 @@ esempio dell'anteprima. Protezioni:
 - ogni compito richiede approvazione esplicita;
 - pulsante STOP che blocca le azioni;
 - voce push-to-talk offline Vosk italiano: microfono solo dopo clic, una frase, nessun audio salvato.
-- Mini Sara 0.9.5: col Livello 3 la finestra principale si riduce a icona e
-  l'avatar vero di Sara a corpo intero resta sempre in primo piano, col
-  fumetto che racconta in tempo reale azioni, approvazioni, STOP ed errori.
+- Mini Sara 0.9.5/0.9.6: col Livello 3 la finestra principale si riduce a
+  icona e l'avatar vero di Sara a corpo intero resta sempre in primo piano,
+  col fumetto che racconta azioni, approvazioni, STOP ed errori. Dal 0.9.6
+  Mini vive in un processo separato: non puo bloccare S.R.E. ne le azioni.
 """
 
 from __future__ import annotations
@@ -50,10 +51,11 @@ from pathlib import Path
 from typing import Callable, Iterable, Optional
 from urllib.parse import parse_qs, urlparse
 
-from mini_sara import AVATAR_MINI_SARA_BASE64, PAGINA_MINI_SARA
+from mini_sara import (AVATAR_MINI_SARA_BASE64, AVATAR_MINI_SARA_PNG_BASE64,
+                       PAGINA_MINI_SARA, esegui_overlay_mini_sara)
 
 
-VERSIONE = "0.9.5"
+VERSIONE = "0.9.6"
 NOME_APP = "S.R.E. — Sara Radiance Entity"
 FRASE_APP = "Una luce che collega, non comanda."
 MAX_ELEMENTI_CARTELLA = 500
@@ -73,8 +75,15 @@ PERCORSO_PONTE_COMPITI = "/compiti?destinatario=vapex"
 PERCORSO_PONTE_RISULTATI = "/risultati"
 RINNOVO_PROGRAMMI_SECONDI = 12 * 3600  # ripubblica programmi al massimo ogni 12 ore
 FINESTRA_APP = None  # finestra pywebview attiva, per riportarla in primo piano
-FINESTRA_MINI_SARA = None  # overlay Mini Sara sempre in primo piano (0.9.5)
+# Mini Sara 0.9.6: NESSUNA seconda finestra WebView2 nel processo GUI
+# (0.9.5: finestra principale "not responding" sul Vapex). Overlay in
+# processo separato, terminabile, che legge lo stato via HTTP loopback.
+PROCESSO_MINI_SARA = None
+BLOCCO_PROCESSO_MINI_SARA = threading.Lock()
+INDIRIZZO_MINI_SARA = [None]  # URL /api/mini-sara con token, solo loopback
+MINI_SARA_RIPROVA_DOPO = [0.0]  # cooldown fallback: niente loop di riavvii
 POSIZIONE_MINI_SARA = [None, None]  # x, y correnti overlay, per trascinarla
+RICHIESTA_POSIZIONE_MINI_SARA = {"x": 0, "y": 0, "seq": 0}
 LARGHEZZA_SCHERMO = [0]
 POSIZIONE_MINI_PRIMA_APPROVAZIONE = [None, None]
 RIAVVIO_RICHIESTO = threading.Event()  # uscita pulita, niente os._exit (errore cartella temporanea PyInstaller)
@@ -2105,6 +2114,7 @@ class ApplicazioneSRE:
             "secondi_restanti": max(0, sessione["scade_il"] - time.time()) if sessione else 0,
             "approvazione": compito is not None,
             "fermato": self.controllo.fermato,
+            "posizione_richiesta": dict(RICHIESTA_POSIZIONE_MINI_SARA),
         }
 
     def stato_sessione_controllo(self) -> dict:
@@ -3171,8 +3181,9 @@ def _forza_ridisegno_finestra(hwnd) -> None:
     import ctypes
     from ctypes import wintypes
     user32 = ctypes.windll.user32
-    RDW_INVALIDATE, RDW_UPDATENOW, RDW_ALLCHILDREN, RDW_ERASE = 0x0001, 0x0100, 0x0080, 0x0004
-    bandiere = RDW_INVALIDATE | RDW_UPDATENOW | RDW_ALLCHILDREN | RDW_ERASE
+    # 0.9.6: solo invalidazione ASINCRONA, niente chiamate sincrone GUI.
+    RDW_INVALIDATE, RDW_ALLCHILDREN, RDW_ERASE = 0x0001, 0x0080, 0x0004
+    bandiere = RDW_INVALIDATE | RDW_ALLCHILDREN | RDW_ERASE
     try:
         user32.InvalidateRect(hwnd, None, True)
         user32.RedrawWindow(hwnd, None, None, bandiere)
@@ -3186,7 +3197,6 @@ def _forza_ridisegno_finestra(hwnd) -> None:
                 pass
             return True
         user32.EnumChildWindows(hwnd, procedura(_figlio), 0)
-        user32.UpdateWindow(hwnd)
     except Exception:
         pass
     try:
@@ -3202,130 +3212,128 @@ def _forza_ridisegno_finestra(hwnd) -> None:
                 user32.RedrawWindow(hwnd, None, None, bandiere)
     except Exception:
         pass
-    # Spinta anche lato pagina: reflow senza reload, stato intatto.
-    finestra = FINESTRA_APP
-    if finestra is not None:
-        def _reflow() -> None:
-            try:
-                finestra.evaluate_js(
-                    "void document.body.offsetHeight;"
-                    "window.dispatchEvent(new Event('resize'));")
-            except Exception:
-                pass
-        threading.Thread(target=_reflow, daemon=True).start()
+
+def _hwnd_finestra_app():
+    if sys.platform != "win32":
+        return None
+    try:
+        import ctypes
+        return ctypes.windll.user32.FindWindowW(None, f"{NOME_APP} v{VERSIONE}") or None
+    except Exception:
+        return None
+
+def _sicuro_finestra(finestra, metodo: str) -> None:
+    try:
+        getattr(finestra, metodo)()
+    except Exception:
+        pass
 
 def mostra_finestra_app() -> None:
-    """Riporta in primo piano la finestra S.R.E. gia aperta (mai browser)."""
+    """Riporta S.R.E. davanti con ShowWindowAsync: mai bloccante (0.9.6)."""
+    hwnd = _hwnd_finestra_app()
+    if hwnd:
+        try:
+            import ctypes
+            user32 = ctypes.windll.user32
+            user32.ShowWindowAsync(hwnd, 9 if user32.IsIconic(hwnd) else 5)
+            user32.BringWindowToTop(hwnd)
+            _forza_ridisegno_finestra(hwnd)
+            return
+        except Exception:
+            pass
     finestra = FINESTRA_APP
-    if finestra is None:
-        return
-    def _mostra() -> None:
-        try:
-            finestra.restore()
-        except Exception:
-            pass
-        try:
-            finestra.show()
-        except Exception:
-            pass
-        if sys.platform == "win32":
-            try:
-                import ctypes
-                hwnd = ctypes.windll.user32.FindWindowW(None, f"{NOME_APP} v{VERSIONE}")
-                if hwnd:
-                    _forza_ridisegno_finestra(hwnd)
-            except Exception:
-                pass
-    threading.Thread(target=_mostra, daemon=True).start()
+    if finestra is not None and sys.platform != "win32":
+        def _mostra() -> None:
+            for metodo in ("restore", "show"):
+                _sicuro_finestra(finestra, metodo)
+        threading.Thread(target=_mostra, daemon=True).start()
 
 def minimizza_finestra_app() -> None:
-    """Riduce S.R.E. a icona quando Mini Sara prende il suo posto."""
-    finestra = FINESTRA_APP
-    if finestra is None:
-        return
-    def _minimizza() -> None:
+    """Riduce S.R.E. a icona senza toccare pywebview da altri thread."""
+    hwnd = _hwnd_finestra_app()
+    if hwnd:
         try:
-            finestra.minimize()
+            import ctypes
+            ctypes.windll.user32.ShowWindowAsync(hwnd, 6)  # SW_MINIMIZE
+            return
         except Exception:
             pass
-    threading.Thread(target=_minimizza, daemon=True).start()
+    finestra = FINESTRA_APP
+    if finestra is not None and sys.platform != "win32":
+        threading.Thread(target=lambda: _sicuro_finestra(finestra, "minimize"),
+                         daemon=True).start()
 
 def mostra_mini_sara() -> None:
-    """Mostra overlay Mini Sara e lo rimette sopra a tutto."""
-    finestra = FINESTRA_MINI_SARA
-    if finestra is None:
-        return
-    def _mostra() -> None:
-        try:
-            finestra.show()
-        except Exception:
-            pass
-        try:
-            finestra.on_top = True
-        except Exception:
-            pass
+    """Avvia Mini Sara in processo separato; ritorna subito, sempre.
+
+    Fallback 0.9.6: se l'overlay non parte, S.R.E. continua senza
+    Mini e non riprova in loop (cooldown 60 secondi).
+    """
+    global PROCESSO_MINI_SARA
+    with BLOCCO_PROCESSO_MINI_SARA:
+        processo = PROCESSO_MINI_SARA
+        if processo is not None and processo.poll() is None:
+            return
+        if time.time() < MINI_SARA_RIPROVA_DOPO[0]:
+            return
+        indirizzo = INDIRIZZO_MINI_SARA[0]
+        if not indirizzo:
+            return
+        if in_exe():
+            comando = [sys.executable, "--mini-sara-overlay", indirizzo]
+        else:
+            comando = [sys.executable, str(Path(__file__).resolve()),
+                       "--mini-sara-overlay", indirizzo]
+        opzioni = dict(stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                       stderr=subprocess.DEVNULL, close_fds=True)
         if sys.platform == "win32":
-            # HWND_TOPMOST esplicito: resta sopra Chrome e le altre app.
-            # Non ruba il fuoco tastiera a Marco (SWP_NOACTIVATE).
-            try:
-                import ctypes
-                hwnd = ctypes.windll.user32.FindWindowW(None, "Mini Sara")
-                if hwnd:
-                    ctypes.windll.user32.SetWindowPos(
-                        hwnd, -1, 0, 0, 0, 0,
-                        0x0001 | 0x0002 | 0x0010 | 0x0040)  # NOSIZE|NOMOVE|NOACTIVATE|SHOWWINDOW
-            except Exception:
-                pass
-    threading.Thread(target=_mostra, daemon=True).start()
+            opzioni["creationflags"] = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+        try:
+            PROCESSO_MINI_SARA = subprocess.Popen(comando, **opzioni)
+        except Exception:
+            PROCESSO_MINI_SARA = None
+            MINI_SARA_RIPROVA_DOPO[0] = time.time() + 60
 
 def nascondi_mini_sara() -> None:
-    finestra = FINESTRA_MINI_SARA
-    if finestra is None:
+    """Termina l'overlay senza aspettarlo nel thread chiamante."""
+    global PROCESSO_MINI_SARA
+    with BLOCCO_PROCESSO_MINI_SARA:
+        processo, PROCESSO_MINI_SARA = PROCESSO_MINI_SARA, None
+    if processo is None:
         return
-    def _nascondi() -> None:
+    def _termina() -> None:
         try:
-            finestra.hide()
+            if processo.poll() is None:
+                processo.terminate()
+                try:
+                    processo.wait(timeout=2)
+                except Exception:
+                    processo.kill()
         except Exception:
             pass
-    threading.Thread(target=_nascondi, daemon=True).start()
+    threading.Thread(target=_termina, daemon=True,
+                     name="mini-sara-chiudi").start()
 
 def sposta_mini_sara(dx: int, dy: int) -> None:
-    """Trascinamento overlay: delta dal mouse, posizione ricordata."""
-    finestra = FINESTRA_MINI_SARA
-    if finestra is None:
-        return
+    """Delta trascinamento: aggiorna solo la richiesta di posizione.
+
+    L'overlay la applica da solo al prossimo poll (coalescing); nessun
+    thread azioni aspetta mai la finestra Mini.
+    """
     dx = max(-500, min(500, int(dx))); dy = max(-500, min(500, int(dy)))
     if POSIZIONE_MINI_SARA[0] is None:
-        try:
-            POSIZIONE_MINI_SARA[0] = int(finestra.x)
-            POSIZIONE_MINI_SARA[1] = int(finestra.y)
-        except Exception:
-            return
-    POSIZIONE_MINI_SARA[0] += dx
-    POSIZIONE_MINI_SARA[1] += dy
-    x, y = POSIZIONE_MINI_SARA
-    def _sposta() -> None:
-        try:
-            finestra.move(x, y)
-        except Exception:
-            pass
-    threading.Thread(target=_sposta, daemon=True).start()
+        POSIZIONE_MINI_SARA[0] = max(0, (LARGHEZZA_SCHERMO[0] or 1920) - 348)
+        POSIZIONE_MINI_SARA[1] = 462
+    _vai_mini_sara(POSIZIONE_MINI_SARA[0] + dx, POSIZIONE_MINI_SARA[1] + dy)
 
 def _vai_mini_sara(x: int, y: int) -> None:
-    finestra = FINESTRA_MINI_SARA
-    if finestra is None:
-        return
     POSIZIONE_MINI_SARA[0], POSIZIONE_MINI_SARA[1] = int(x), int(y)
-    def _sposta() -> None:
-        try:
-            finestra.move(int(x), int(y))
-        except Exception:
-            pass
-    threading.Thread(target=_sposta, daemon=True).start()
+    RICHIESTA_POSIZIONE_MINI_SARA.update(
+        x=int(x), y=int(y), seq=RICHIESTA_POSIZIONE_MINI_SARA["seq"] + 1)
 
 def sposta_mini_per_approvazione() -> None:
     """Mini Sara non copre mai Approva/Rifiuta: si sposta a sinistra."""
-    if FINESTRA_MINI_SARA is None or POSIZIONE_MINI_SARA[0] is None:
+    if POSIZIONE_MINI_SARA[0] is None:
         return
     larghezza = LARGHEZZA_SCHERMO[0] or 1920
     if POSIZIONE_MINI_SARA[0] > larghezza // 2:
@@ -3359,14 +3367,7 @@ def avvisa_approvazione_in_attesa() -> bool:
         winsound.Beep(1175, 240)
     except Exception:
         pass
-    # Prima pywebview: restore/show nel suo ciclo, poi Win32.
-    finestra = FINESTRA_APP
-    if finestra is not None:
-        for metodo in ("restore", "show"):
-            try:
-                getattr(finestra, metodo)()
-            except Exception:
-                pass
+    # 0.9.6: niente restore/show pywebview sincroni da thread poll.
     try:
         import ctypes
         from ctypes import wintypes
@@ -3376,7 +3377,7 @@ def avvisa_approvazione_in_attesa() -> bool:
             return False
         # SW_RESTORE se ridotta a icona, SW_SHOW altrimenti (non stravolge
         # una finestra massimizzata).
-        user32.ShowWindow(hwnd, 9 if user32.IsIconic(hwnd) else 5)
+        user32.ShowWindowAsync(hwnd, 9 if user32.IsIconic(hwnd) else 5)
         user32.BringWindowToTop(hwnd)
         user32.SetForegroundWindow(hwnd)
         _forza_ridisegno_finestra(hwnd)
@@ -3395,6 +3396,7 @@ def avvisa_approvazione_in_attesa() -> bool:
 def chiudi_finestra_app() -> None:
     """Chiude la finestra in modo pulito: WebView2 rilascia le DLL temporanee
     e PyInstaller rimuove la cartella _MEI senza errore."""
+    nascondi_mini_sara()
     finestra = FINESTRA_APP
     if finestra is not None:
         try:
@@ -3689,47 +3691,23 @@ def apri_finestra_propria(indirizzo: str) -> bool:
     except Exception:
         return False
     try:
-        global FINESTRA_APP, FINESTRA_MINI_SARA
+        global FINESTRA_APP
         FINESTRA_APP = webview.create_window(
             f"{NOME_APP} v{VERSIONE}", indirizzo,
             width=1280, height=800, min_size=(900, 560),
             background_color="#1a0f08",
         )
-        # Mini Sara 0.9.5: seconda finestra overlay, nascosta finche
-        # Marco non attiva Livello 3. Senza bordi, trasparente se
-        # WebView2 lo consente, sempre in primo piano, basso destra.
+        # Mini Sara 0.9.6: NESSUNA seconda finestra WebView2 qui.
+        # L'overlay parte solo col Livello 3, in processo separato.
         try:
             schermo = webview.screens[0]
             larghezza_schermo, altezza_schermo = int(schermo.width), int(schermo.height)
         except Exception:
             larghezza_schermo, altezza_schermo = 1920, 1080
         LARGHEZZA_SCHERMO[0] = larghezza_schermo
-        mini_larghezza, mini_altezza = 330, 560
-        mini_x = max(0, larghezza_schermo - mini_larghezza - 18)
-        mini_y = max(0, altezza_schermo - mini_altezza - 58)
-        POSIZIONE_MINI_SARA[0], POSIZIONE_MINI_SARA[1] = mini_x, mini_y
-        indirizzo_mini = indirizzo.replace("/?", "/mini-sara?", 1)
-        opzioni_mini = dict(
-            width=mini_larghezza, height=mini_altezza, x=mini_x, y=mini_y,
-            frameless=True, on_top=True, hidden=True, resizable=False,
-            shadow=False, focus=False, transparent=True,
-            background_color="#00000000",
-        )
-        try:
-            FINESTRA_MINI_SARA = webview.create_window(
-                "Mini Sara", indirizzo_mini, **opzioni_mini)
-        except Exception:
-            # Pywebview/WebView2 piu vecchi: ripiega senza trasparenza
-            # vera, ma overlay senza bordi e sempre in primo piano resta.
-            opzioni_mini.pop("transparent", None)
-            opzioni_mini.pop("shadow", None)
-            opzioni_mini.pop("focus", None)
-            opzioni_mini["background_color"] = "#160d07"
-            try:
-                FINESTRA_MINI_SARA = webview.create_window(
-                    "Mini Sara", indirizzo_mini, **opzioni_mini)
-            except Exception:
-                FINESTRA_MINI_SARA = None
+        POSIZIONE_MINI_SARA[0] = max(0, larghezza_schermo - 330 - 18)
+        POSIZIONE_MINI_SARA[1] = max(0, altezza_schermo - 560 - 58)
+        INDIRIZZO_MINI_SARA[0] = indirizzo.replace("/?", "/api/mini-sara?", 1)
         icona = cartella_risorse() / "SRE.ico"
         profilo = percorso_registro().parent / "webview"
         profilo.mkdir(parents=True, exist_ok=True)
@@ -3740,6 +3718,12 @@ def apri_finestra_propria(indirizzo: str) -> bool:
         return False
 
 def main() -> int:
+    if "--mini-sara-overlay" in sys.argv:
+        # Processo separato Mini Sara (0.9.6): mai istanza singola/server.
+        indice = sys.argv.index("--mini-sara-overlay")
+        if indice + 1 >= len(sys.argv):
+            return 2
+        return esegui_overlay_mini_sara(sys.argv[indice + 1])
     if "--prova-avvio" in sys.argv:
         pagina = _leggi_risorsa("interfaccia.html")
         if b"Sara Radiance Entity" not in pagina:
@@ -3747,6 +3731,7 @@ def main() -> int:
         if "Mini Sara" not in PAGINA_MINI_SARA or len(AVATAR_MINI_SARA_BASE64) < 10000:
             return 3
         base64.b64decode(AVATAR_MINI_SARA_BASE64, validate=True)
+        base64.b64decode(AVATAR_MINI_SARA_PNG_BASE64, validate=True)
         print(f"S.R.E. {VERSIONE} prova avvio riuscita.")
         return 0
     if applica_aggiornamento_pendente_exe():
