@@ -100,8 +100,8 @@ class TestSaraAgente(unittest.TestCase):
             self.assertEqual(codice, 200)
             pagina = corpo.decode("utf-8")
             self.assertIn("Una luce che collega", pagina)
-            self.assertIn("sfondo-sre.jpg", pagina)
-            self.assertIn("dati veri", pagina)
+            self.assertIn("scenaFilm", pagina)
+            self.assertIn("CPU VAPEX", pagina)
             self.assertIn("Push-to-talk", pagina)
             self.assertIn("SpeechRecognition", pagina)
             self.assertIn('riconoscimento.lang = "it-IT"', pagina)
@@ -111,7 +111,7 @@ class TestSaraAgente(unittest.TestCase):
             self.assertIn("riconoscimento è Vosk italiano offline", pagina)
             self.assertEqual(pagina.count('id="btnChiudi"'),1)
             self.assertIn('id="btnChiudiCassetto"',pagina)
-            self.assertIn("grid-template-columns:minmax(0,1fr) auto auto auto",pagina)
+            self.assertIn("barra-sotto",pagina)
             self.assertIn("Programmi consentiti", pagina)
             self.assertIn("seconda approvazione", pagina)
             self.assertIn("Aggiornamenti S.R.E.", pagina)
@@ -120,10 +120,9 @@ class TestSaraAgente(unittest.TestCase):
             for comando in ("controlla il PC", "scegli cartella", "approva",
                             "rifiuta", "stop", "riattiva"):
                 self.assertIn(comando, pagina)
-            self.assertIn('class="nodo nodo-compito"', pagina)
+            self.assertIn('class="modulo attiva"', pagina)
             self.assertIn('class="pannello compito-pannello"', pagina)
-            self.assertNotIn('class="nodo compito"', pagina)
-            self.assertIn(".nodo.nodo-compito{left:25.9%;top:58.55%;width:11.4%", pagina)
+            self.assertNotIn('class="nodo', pagina)
             # I valori di esempio dell'immagine non sono nel codice reale:
             # sono coperti dai pannelli veri sovrapposti.
             for valore_finto in ("Organizza file nella cartella Documenti",
@@ -889,7 +888,7 @@ class TestSaraAgente(unittest.TestCase):
 
     def test_090_ui_ponte_api_e_versione(self):
         import sara_agente
-        self.assertEqual(sara_agente.VERSIONE, "0.9.3")
+        self.assertEqual(sara_agente.VERSIONE, "0.9.4")
         html = Path(__file__).with_name("interfaccia.html").read_text(encoding="utf-8")
         for atteso in ("Telefono ponte", 'id = "ponteUrl"', 'id = "ponteToken"',
                        "Salva ponte", "Prova ponte", "/api/imposta-ponte",
@@ -934,22 +933,34 @@ class TestSaraAgente(unittest.TestCase):
                 server.server_close()
 
 
-    def test_093_interfaccia_cinematografica_solo_grafica(self):
+    def test_094_interfaccia_uguale_anteprima_approvata(self):
         import sara_agente
-        self.assertEqual(sara_agente.VERSIONE, "0.9.3")
+        self.assertEqual(sara_agente.VERSIONE, "0.9.4")
         html = Path(__file__).with_name("interfaccia.html").read_text(encoding="utf-8")
-        # Scena da film approvata: globo, anelli, satelliti, flussi, onda.
-        for atteso in ("scenaFilm", "alone-centro", "scansione",
-                       "Globo olografico", "Anelli orbitali",
-                       "Flussi di dati ciano", "Onda vocale",
+        # Layout anteprima approvata: barra alta, moduli, nucleo S, frase,
+        # pannelli inclinati, barra inferiore sempre visibile con STOP.
+        for atteso in ("barra-alta", "Nucleo Radiance", "Collegamento",
+                       'id="orologio"', "Locale · 100% privato", "MODULI",
+                       "Sara è qui con te", "badgePermessi", "etichetta voce-eti",
+                       "PONTE ·", "frase-grande", "collega", "onda-barre",
+                       "Parla con Sara", "Scrivi un comando", "btnScriviComando",
+                       "Attività recente", "attivitaRecente", "barra-sotto",
+                       "CPU VAPEX", "DISCO LIBERO", "anelloCpu", "anelloRam",
+                       "anelloDisco", "ponteFondo", "btnStop",
+                       "Lettera S luminosa", "Scia luminosa del cursore",
+                       "energiaMouse", "--mx", "scenaFilm", "scansione",
                        "galleggia", "stopPulsa", "sre-ascolto",
-                       "visibilitychange", "requestAnimationFrame",
-                       "Una luce che collega,", "non comanda",
-                       "Scena cinematografica approvata da Marco"):
+                       "visibilitychange", "requestAnimationFrame"):
             self.assertIn(atteso, html)
-        # Movimento continuo: niente blocco da movimento ridotto.
+        # Niente vecchia Home a nodi circolari / pannello PRESENZA.
+        for assente in ("nodo pc", "nodo file", "PRESENZA", "Mappa viva",
+                        "nota-anteprima", "copertura-titolo"):
+            self.assertNotIn(assente, html)
+        # Barra inferiore sopra pagina interna: mai coperta.
+        self.assertIn("z-index:34", html)
+        self.assertIn("z-index:35", html)
+        self.assertIn("bottom:12.5%", html)
         self.assertNotIn("prefers-reduced-motion", html)
-        # Nessuna risorsa esterna: tutto locale, niente CDN/font remoti.
         self.assertNotIn("https://", html)
         self.assertNotIn("http://", html)
         # Funzioni esistenti intatte: stessi ID e stesse API.
@@ -959,8 +970,13 @@ class TestSaraAgente(unittest.TestCase):
                        "/api/imposta-ponte", "/api/aggiorna",
                        "Telefono ponte", "Controllo completo Sara"):
             self.assertIn(atteso, html)
+        # Metriche HUD vere dal backend.
+        metriche = sara_agente.metriche_hud()
+        for chiave in ("cpu_percento", "ram_percento", "ram_testo",
+                       "disco_libero", "disco_percento_usato"):
+            self.assertIn(chiave, metriche)
         iss = Path(__file__).with_name("SRE-Setup.iss").read_text(encoding="utf-8")
-        self.assertIn('#define AppVersion "0.9.3"', iss)
+        self.assertIn('#define AppVersion "0.9.4"', iss)
 
 
 

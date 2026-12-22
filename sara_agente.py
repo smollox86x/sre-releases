@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""S.R.E. - Sara Radiance Entity, agente locale personale, versione 0.9.3.
+"""S.R.E. - Sara Radiance Entity, agente locale personale, versione 0.9.4.
 
 Interfaccia HTML/CSS/JS locale sull'immagine calda approvata da Marco,
 servita solo su 127.0.0.1 da Python standard library. I valori veri e
@@ -48,7 +48,7 @@ from typing import Callable, Iterable, Optional
 from urllib.parse import parse_qs, urlparse
 
 
-VERSIONE = "0.9.3"
+VERSIONE = "0.9.4"
 NOME_APP = "S.R.E. — Sara Radiance Entity"
 FRASE_APP = "Una luce che collega, non comanda."
 MAX_ELEMENTI_CARTELLA = 500
@@ -213,6 +213,63 @@ def stato_sistema() -> dict[str, str]:
         "Python": platform.python_version(),
     }
 
+
+_ultimi_tempi_cpu = None
+
+def _percento_cpu() -> Optional[float]:
+    """CPU vera: delta tempi sistema Windows, ripiego load average."""
+    global _ultimi_tempi_cpu
+    if sys.platform == "win32":
+        try:
+            import ctypes
+            class FileTime(ctypes.Structure):
+                _fields_ = [("basso", ctypes.c_ulong), ("alto", ctypes.c_ulong)]
+            idle, kernel, user = FileTime(), FileTime(), FileTime()
+            if ctypes.windll.kernel32.GetSystemTimes(
+                    ctypes.byref(idle), ctypes.byref(kernel), ctypes.byref(user)):
+                def valore(ft): return (ft.alto << 32) | ft.basso
+                ora = (valore(idle), valore(kernel), valore(user))
+                precedente, _ultimi_tempi_cpu = _ultimi_tempi_cpu, ora
+                if precedente:
+                    totale = (ora[1]-precedente[1]) + (ora[2]-precedente[2])
+                    libero = ora[0]-precedente[0]
+                    if totale > 0:
+                        return round(max(0.0, min(100.0, (1-libero/totale)*100)), 1)
+                return None
+        except Exception:
+            return None
+    try:
+        carico = os.getloadavg()[0]
+        return round(max(0.0, min(100.0, carico/max(os.cpu_count() or 1,1)*100)), 1)
+    except Exception:
+        return None
+
+def metriche_hud() -> dict:
+    """Indicatori barra inferiore: solo dati veri letti ora."""
+    disco = shutil.disk_usage(Path.home().anchor or Path.home())
+    totale, disponibile = _memoria_windows()
+    if totale is None:
+        try:
+            info = {}
+            for riga in Path("/proc/meminfo").read_text().splitlines():
+                parti = riga.split(":")
+                if len(parti) == 2:
+                    info[parti[0]] = int(parti[1].split()[0]) * 1024
+            totale = info.get("MemTotal"); disponibile = info.get("MemAvailable")
+        except Exception:
+            pass
+    ram_percento = None; ram_testo = "—"
+    if totale and disponibile is not None:
+        usata = totale - disponibile
+        ram_percento = round(usata/totale*100, 1)
+        ram_testo = f"{formatta_byte(usata)} / {formatta_byte(totale)}"
+    return {
+        "cpu_percento": _percento_cpu(),
+        "ram_percento": ram_percento,
+        "ram_testo": ram_testo,
+        "disco_libero": formatta_byte(disco.free),
+        "disco_percento_usato": round(disco.used/disco.total*100, 1) if disco.total else None,
+    }
 
 def elenca_cartella(cartella: Path, massimo: int = MAX_ELEMENTI_CARTELLA) -> list[ElementoCartella]:
     """Elenca solo il primo livello; non apre file e non segue collegamenti."""
@@ -2423,6 +2480,7 @@ class ApplicazioneSRE:
                     "sorgente": compito.sorgente,
                 },
                 "sistema": stato_sistema(),
+                "metriche": metriche_hud(),
                 "cartella": self.cartella_scelta,
                 "elementi": [e.come_dizionario() for e in self.elementi],
                 "nota_elementi": self.nota_elementi,

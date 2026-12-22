@@ -1,6 +1,6 @@
-# S.R.E. 0.9.3 — vera app Windows .exe onedir
+# S.R.E. 0.9.4 — vera app Windows .exe onedir
 
-0.9.3: interfaccia cinematografica approvata da Marco (scena da film computer del futuro: globo olografico ambrato rotante, anelli orbitali con satelliti, pannelli vetro flottanti, flussi dati ciano, onda vocale, STOP rosso pulsante). Solo grafica/movimento: funzioni, permessi, approvazioni, Ponte, Cloudflare e updater invariati; dati CPU/RAM/disco veri; animazioni in pausa a finestra nascosta.
+0.9.4: interfaccia HUD uguale all anteprima approvata da Marco (barra superiore con orologio, sidebar MODULI, nucleo con S luminosa e anelli ambra/ciano, frase grande, onda a barre, pannelli inclinati compito/attivita vera, barra inferiore sempre visibile CPU/RAM/disco veri + Telefono ponte + STOP grande, parallasse e scia luminosa al mouse). Funzioni, permessi, approvazioni, Ponte, Cloudflare e updater invariati.
 
 0.9.2: schermata approvazione gia disegnata in primo piano (ridisegno WebView2 forzato, niente minimizza/riapri), poll Telefono ponte da 5 a 2 secondi per comandi piu rapidi (Cloudflare invariato a 15 s, nessun consumo KV in piu). 0.9.1: updater con riapertura esplicita dopo installazione e ripiego diretto se l helper muore subito; suono e finestra in primo piano quando S.R.E. aspetta approvazione; scrittura testi lunghi a blocchi affidabile. Per questa versione Marco installa manualmente da SRE-Setup.exe scaricato dalla Release.
 
