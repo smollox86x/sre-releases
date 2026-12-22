@@ -271,7 +271,7 @@ class TestSaraAgente(unittest.TestCase):
         # Installer: niente filtro stretto, rinomina da parte, stop pulito.
         self.assertNotIn("CloseApplicationsFilter=SRE.exe", iss)
         self.assertIn("PrepareToInstall", iss)
-        self.assertIn("SRE-vecchia-in-uso.exe", iss)
+        self.assertIn("SRE-vecchia-in-uso-", iss)
         self.assertIn("_internal-vecchio", iss)
         # Transizione 0.7.5->0.7.6: updater vecchio lancia setup mentre
         # S.R.E. e in chiusura; rinomina immediata _internal falliva e
@@ -297,7 +297,7 @@ class TestSaraAgente(unittest.TestCase):
         html = Path(__file__).with_name("interfaccia.html").read_text(encoding="utf-8")
         spec = Path(__file__).with_name("SRE.spec").read_text(encoding="utf-8")
         workflow = (Path(__file__).parent / ".github" / "workflows" / "main.yml").read_text(encoding="utf-8")
-        self.assertIn('VERSIONE = "0.7.7"', codice)
+        self.assertIn('VERSIONE = "0.7.8"', codice)
         self.assertIn("def ascolta_voce_vosk", codice)
         self.assertIn("winsound.Beep(880, 180)", codice)
         self.assertIn("modello-voce-it", codice)
@@ -310,6 +310,19 @@ class TestSaraAgente(unittest.TestCase):
         self.assertIn("Voce: ascolto avviato", codice)
         self.assertIn('self.controllo.aggiungi_registro(f"Voce: {errore}")', codice)
         self.assertGreater(_livello_rms(b"\x00\x10" * 100), 0)
+
+    def test_078_updater_log_esito_e_niente_timeout_forzato(self):
+        codice = Path(__file__).with_name("sara_agente.py").read_text(encoding="utf-8")
+        iss = Path(__file__).with_name("SRE-Setup.iss").read_text(encoding="utf-8")
+        # Inno vuole /LOG="file", non "/LOG=file" (token quotato intero:
+        # setup silenzioso abortiva senza log e restava la vecchia versione).
+        self.assertIn("""('/LOG="' + $Log + '"')""", codice)
+        self.assertNotIn("""('"/LOG=' + $Log + '"')""", codice)
+        self.assertIn("helper-aggiornamento.log", codice)
+        self.assertIn("Start-Process -FilePath $Setup -ArgumentList $argomenti -Wait -PassThru", codice)
+        self.assertIn("setup NON lanciato", codice)
+        self.assertIn("Ripristina-Pendente", codice)
+        self.assertIn("GetDateTimeString", iss)
 
     def test_ottimizzazione_kv_dedup_stop_backoff(self):
         # Dedup programmi + STOP ferma poll + backoff 429 (limite KV gratuito).
@@ -423,6 +436,81 @@ class TestSaraAgente(unittest.TestCase):
         sfondo = Path(__file__).with_name("sfondo-sre.jpg")
         self.assertTrue(sfondo.exists())
         self.assertGreater(sfondo.stat().st_size, 100_000)
+
+    def test_078_barra_avanzamento_e_conferma_successo(self):
+        import sara_agente
+        html = Path(__file__).with_name("interfaccia.html").read_text(encoding="utf-8")
+        for atteso in ("barra-aggiornamento", "fasi-aggiornamento",
+                       "bannerAggiornamento", "Riprova aggiornamento",
+                       "barra di avanzamento e conferma finale"):
+            self.assertIn(atteso, html)
+        codice = Path(__file__).with_name("sara_agente.py").read_text(encoding="utf-8")
+        self.assertIn("Aggiornamento effettuato con successo", codice)
+        self.assertIn("/api/chiudi-esito-aggiornamento", codice)
+        with tempfile.TemporaryDirectory() as temporanea:
+            stato = Path(temporanea) / "collegamento.json"
+            marcatore = Path(temporanea) / "aggiornamenti" / "aggiornamento-atteso.json"
+            marcatore.parent.mkdir(parents=True)
+            # Successo: marcatore verso la versione attuale.
+            marcatore.write_text(json.dumps({"da": "0.7.7", "a": sara_agente.VERSIONE}))
+            app = ApplicazioneSRE(stato, lambda *a, **k: {"ok": True})
+            esito = app.istantanea()["aggiornamento"]["esito"]
+            self.assertTrue(esito["successo"])
+            self.assertIn(sara_agente.VERSIONE, esito["messaggio"])
+            self.assertFalse(marcatore.exists())
+            app.chiudi_esito_aggiornamento()
+            self.assertIsNone(app.istantanea()["aggiornamento"]["esito"])
+            # Fallimento: marcatore verso versione mai arrivata.
+            marcatore.write_text(json.dumps({"da": sara_agente.VERSIONE, "a": "9.9.9"}))
+            app2 = ApplicazioneSRE(stato, lambda *a, **k: {"ok": True})
+            esito2 = app2.istantanea()["aggiornamento"]["esito"]
+            self.assertFalse(esito2["successo"])
+            self.assertIn("non e riuscito", esito2["messaggio"])
+            self.assertIn("log", esito2)
+            # Download a blocchi: percentuale reale e fasi fino a riavvio.
+            pacchetto = b"MZ" + b"x" * 600000
+            manifest = {"versione": "9.9.9",
+                        "sha256": hashlib.sha256(pacchetto).hexdigest(),
+                        "pacchetto_url": "https://github.com/smollox86x/sre-releases/releases/download/v9.9.9/SRE-Setup.exe",
+                        "note": "prova"}
+            class RispostaFinta:
+                headers = {"Content-Length": str(len(pacchetto))}
+                def __init__(self): self.pos = 0
+                def read(self, n=-1):
+                    pezzo = pacchetto[self.pos:self.pos+n]; self.pos += len(pezzo); return pezzo
+                def __enter__(self): return self
+                def __exit__(self, *a): return False
+            originali = (sara_agente.scarica_manifest_github, sara_agente.urllib.request.urlopen,
+                         sara_agente.in_exe, sara_agente.installata,
+                         sara_agente.percorso_setup_aggiornamento)
+            percentuali = []
+            try:
+                sara_agente.scarica_manifest_github = lambda: manifest
+                sara_agente.urllib.request.urlopen = lambda *a, **k: RispostaFinta()
+                sara_agente.in_exe = lambda: True
+                sara_agente.installata = lambda: True
+                sara_agente.percorso_setup_aggiornamento = lambda: Path(temporanea) / "aggiornamenti" / "SRE-Setup-nuovo.exe"
+                vero_imposta = app2._imposta_progresso
+                def spia(fase, messaggio, percentuale=None, versione=None, **extra):
+                    if fase == "download" and percentuale is not None:
+                        percentuali.append(percentuale)
+                    return vero_imposta(fase, messaggio, percentuale, versione, **extra)
+                app2._imposta_progresso = spia
+                app2.aggiorna_approvato()
+                for _ in range(100):
+                    if not app2._aggiornamento_in_corso:
+                        break
+                    time.sleep(0.05)
+            finally:
+                (sara_agente.scarica_manifest_github, sara_agente.urllib.request.urlopen,
+                 sara_agente.in_exe, sara_agente.installata,
+                 sara_agente.percorso_setup_aggiornamento) = originali
+            progresso = app2.istantanea()["aggiornamento"]["progresso"]
+            self.assertEqual(progresso["fase"], "riavvio")
+            self.assertEqual(progresso["percentuale"], 100)
+            self.assertTrue(percentuali and percentuali[-1] == 100)
+            self.assertTrue(any(0 < p < 100 for p in percentuali))
+            self.assertTrue(marcatore.exists())
 
 
 if __name__ == "__main__":

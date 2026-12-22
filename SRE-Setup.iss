@@ -3,7 +3,7 @@
 ; Compilato su Windows / GitHub Actions (Inno Setup preinstallato sui runner).
 #define AppName "S.R.E. - Sara Radiance Entity"
 #ifndef AppVersion
-  #define AppVersion "0.7.7"
+  #define AppVersion "0.7.8"
 #endif
 #define AppExe "SRE.exe"
 
@@ -90,11 +90,10 @@ begin
     Se neanche la rinomina riesce, fermati PRIMA di toccare i file con un
     messaggio chiaro in italiano, non con Riprova/Salta a meta estrazione. }
   Result := '';
-  ExeVecchio := ExpandConstant('{app}\SRE-vecchia-in-uso.exe');
-  InternalVecchio := ExpandConstant('{app}\_internal-vecchio');
+  ExeVecchio := ExpandConstant('{app}\SRE-vecchia-in-uso-' + GetDateTimeString('yyyymmddhhnnss', #0, #0) + '.exe');
+  InternalVecchio := ExpandConstant('{app}\_internal-vecchio-' + GetDateTimeString('yyyymmddhhnnss', #0, #0));
   if FileExists(ExpandConstant('{app}\SRE.exe')) then
   begin
-    DeleteFile(ExeVecchio);
     if not RinominaConAttesa(ExpandConstant('{app}\SRE.exe'), ExeVecchio) then
     begin
       Result := 'S.R.E. risulta ancora aperta (anche senza finestra). ' +
@@ -105,7 +104,6 @@ begin
   end;
   if DirExists(ExpandConstant('{app}\_internal')) then
   begin
-    DelTree(InternalVecchio, True, True, True);
     if not RinominaConAttesa(ExpandConstant('{app}\_internal'), InternalVecchio) then
     begin
       { Rimetti l'exe al suo posto: installazione non iniziata. }

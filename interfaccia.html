@@ -37,6 +37,19 @@
   .azioni button{flex:1 1 42%;font-size:clamp(11px,.82cqw,16px)}
   .approva{background:linear-gradient(180deg,#c9f5c2,#7ed491);color:#17351c;border-color:#b9efb0}
   .rifiuta{background:linear-gradient(180deg,#6e2418,#47150d);color:#ffd9d2}
+  .banner-aggiornamento{position:absolute;left:50%;top:13.2%;transform:translateX(-50%);z-index:41;
+    display:none;max-width:56%;border:1px solid #8fe3a0;background:rgba(24,64,34,.95);
+    border-radius:.8cqw;padding:.7cqw 1cqw;line-height:1.4;font-size:clamp(11px,.85cqw,16px);
+    box-shadow:0 1cqw 2cqw rgba(0,0,0,.45);align-items:center;gap:.8cqw}
+  .banner-aggiornamento.errore{border-color:#ff8a7a;background:rgba(122,39,26,.94)}
+  .barra-aggiornamento{height:.9cqw;min-height:10px;border:1px solid var(--bordo);
+    border-radius:99px;overflow:hidden;background:rgba(20,10,4,.85)}
+  .barra-aggiornamento>div{height:100%;width:0%;border-radius:99px;
+    background:linear-gradient(90deg,#ffb84d,#ffd98a);transition:width .4s ease}
+  .fasi-aggiornamento{display:flex;flex-wrap:wrap;gap:.4cqw;font-size:clamp(10px,.75cqw,14px)}
+  .fasi-aggiornamento span{border:1px solid var(--bordo);border-radius:99px;padding:.15cqw .6cqw;opacity:.55}
+  .fasi-aggiornamento span.fatta{opacity:1;border-color:#8fe3a0;color:#c9f5d2}
+  .fasi-aggiornamento span.attiva{opacity:1;border-color:#ffb84d;color:#ffd98a;font-weight:700}
   .avviso{position:absolute;left:50%;top:13.2%;transform:translateX(-50%);z-index:40;
     display:none;max-width:52%;border:1px solid #ff8a7a;background:rgba(122,39,26,.94);
     border-radius:.8cqw;padding:.7cqw 1cqw;line-height:1.4;font-size:clamp(11px,.85cqw,16px);
@@ -214,6 +227,10 @@
   </div>
 
   <div class="avviso" id="avviso" role="alert"></div>
+  <div class="banner-aggiornamento" id="bannerAggiornamento" role="status">
+    <span id="bannerAggiornamentoTesto"></span>
+    <button id="btnChiudiBannerAggiornamento">Ho capito</button>
+  </div>
 
   <section class="pannello presenza" aria-label="Presenza">
     <h2>Presenza</h2>
@@ -507,20 +524,55 @@ function contenutoCassetto(sezione, dati){
     }
     box.append(shotBox);
     const upd = dati.aggiornamento || {};
+    const prog = upd.progresso || {};
     const updBox = el("div", undefined, "voce-box");
     updBox.append(el("h2", "Aggiornamenti S.R.E."));
+    const fasi = [["controllo","1 Controllo"],["download","2 Download"],
+                  ["verifica","3 Verifica"],["installazione","4 Installazione"],
+                  ["riavvio","5 Riavvio"]];
+    const indiceFase = fasi.findIndex(([nome]) => nome === prog.fase);
+    if(prog.fase && prog.fase !== "nessuna"){
+      const rigaFasi = el("div", undefined, "fasi-aggiornamento");
+      fasi.forEach(([nome, etichetta], i) => {
+        const voce = el("span", (i < indiceFase ? "✓ " : "") + etichetta);
+        if(prog.fase === "errore"){ if(i < 2) voce.className = "fatta"; }
+        else if(i < indiceFase) voce.className = "fatta";
+        else if(i === indiceFase) voce.className = "attiva";
+        rigaFasi.append(voce);
+      });
+      updBox.append(rigaFasi);
+      const barra = el("div", undefined, "barra-aggiornamento");
+      const riempimento = document.createElement("div");
+      const percentuale = prog.fase === "errore" ? 0
+        : (typeof prog.percentuale === "number" ? prog.percentuale
+           : [5, 50, 92, 97, 100][Math.max(indiceFase, 0)]);
+      riempimento.style.width = percentuale + "%";
+      barra.append(riempimento); updBox.append(barra);
+      updBox.append(el("p",
+        (prog.messaggio || "") +
+        (prog.fase === "download" && typeof prog.percentuale === "number"
+          ? ` (${prog.percentuale}%)` : ""), "testo"));
+      if(prog.fase === "errore"){
+        const riprova = el("button", "Riprova aggiornamento");
+        riprova.className = "approva";
+        riprova.addEventListener("click", () => esegui("/api/aggiorna"));
+        updBox.append(riprova);
+      }
+    }
     if(!upd.installata){
       updBox.append(el("p", "Installazione non rilevata: usa SRE-Setup.exe una sola volta. Poi icona desktop, niente ZIP, niente BAT, niente browser.", "testo"));
+    }else if(prog.fase && !["nessuna","errore"].includes(prog.fase)){
+      updBox.append(el("p", "Aggiornamento in corso: non chiudere S.R.E. finché non si riavvia da sola.", "testo"));
     }else if(upd.pronto_riavvio){
       updBox.append(el("p", "Aggiornamento o rollback pronto. Riavvia S.R.E. per usarlo; la versione precedente resta salvata.", "testo"));
       const riavvia = el("button", "Riavvia S.R.E. ora");
       riavvia.addEventListener("click", () => esegui("/api/riavvia"));
       updBox.append(riavvia);
     }else if(upd.disponibile){
-      updBox.append(el("p", `Disponibile S.R.E. ${upd.versione}. ${upd.note || ""} Nessun aggiornamento silenzioso: parte solo con il tuo clic e l'hash SHA-256 viene verificato.`, "testo"));
+      updBox.append(el("p", `Disponibile S.R.E. ${upd.versione}. ${upd.note || ""} Nessun aggiornamento silenzioso: parte solo con il tuo clic e l'hash SHA-256 viene verificato. Vedrai barra di avanzamento e conferma finale.`, "testo"));
       const aggiorna = el("button", `Aggiorna a ${upd.versione}`);
       aggiorna.className = "approva";
-      aggiorna.addEventListener("click", async () => { const dati = await esegui("/api/aggiorna"); if (dati && dati.aggiornamento && dati.aggiornamento.pronto_riavvio) esegui("/api/riavvia"); });
+      aggiorna.addEventListener("click", () => esegui("/api/aggiorna"));
       updBox.append(aggiorna);
     }else{
       updBox.append(el("p", upd.errore || "Nessun aggiornamento disponibile. Controllo automatico solo del manifest, mai installazione silenziosa.", "testo"));
@@ -576,8 +628,24 @@ function apriSezione(sezione){
   $("cassetto").classList.add("aperto");
 }
 
+let riavvioAggiornamentoInviato = false;
 function aggiorna(dati){
   datiCorrenti = dati;
+  const updDati = dati.aggiornamento || {};
+  const progDati = updDati.progresso || {};
+  const banner = $("bannerAggiornamento");
+  if(updDati.esito){
+    $("bannerAggiornamentoTesto").textContent =
+      (updDati.esito.successo ? "✅ " : "⚠️ ") + updDati.esito.messaggio;
+    banner.classList.toggle("errore", !updDati.esito.successo);
+    banner.style.display = "flex";
+  }else{
+    banner.style.display = "none";
+  }
+  if(progDati.fase === "riavvio" && !riavvioAggiornamentoInviato){
+    riavvioAggiornamentoInviato = true;
+    setTimeout(() => esegui("/api/riavvia"), 1200);
+  }
   mostraErrore("");
   $("versione").textContent = dati.versione;
   $("stato").classList.toggle("fermata", dati.fermato);
@@ -863,8 +931,19 @@ $("btnStop").addEventListener("click", () => esegui("/api/stop"));
 $("btnRiattiva").addEventListener("click", () => esegui("/api/riattiva"));
 
 try{ if("speechSynthesis" in window) speechSynthesis.getVoices(); }catch(_){}
+$("btnChiudiBannerAggiornamento").addEventListener("click",
+  () => esegui("/api/chiudi-esito-aggiornamento"));
 chiama("/api/stato").then(aggiorna).catch(errore => mostraErrore(errore.message));
-setInterval(() => chiama("/api/stato").then(aggiorna).catch(()=>{}), 5000);
+// Polling stato: ogni secondo durante l'aggiornamento, così barra e
+// percentuale si muovono davvero; altrimenti ogni 5 secondi.
+(function pianificaPoll(){
+  const prog = datiCorrenti && datiCorrenti.aggiornamento
+    ? datiCorrenti.aggiornamento.progresso : null;
+  const inCorso = prog && !["nessuna","errore"].includes(prog.fase);
+  setTimeout(() => {
+    chiama("/api/stato").then(aggiorna).catch(()=>{}).finally(pianificaPoll);
+  }, inCorso ? 1000 : 5000);
+})();
 </script>
 </body>
 </html>
