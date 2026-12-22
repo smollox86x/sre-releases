@@ -1,26 +1,79 @@
-name: Build SRE.exe
-# Repo pubblico sre-releases: minuti Actions gratuiti.
-# Nessun upload-artifact: gli .exe vanno solo nella Release,
-# quindi non consumano lo spazio artefatti (90%) degli altri repo.
+name: Build SRE.exe automatica
+# Marco incolla questo file una volta sola in .github/workflows/main.yml.
+# Da lì in poi: Sara carica le sorgenti su main con VERSIONE nuova,
+# GitHub crea da solo tag vX.Y.Z, Release, SRE.exe, SRE-Setup.exe e manifest.
+# Nessun upload-artifact: non consuma lo spazio artefatti Actions.
+
 on:
   push:
-    tags: ["v*"]
+    branches: ["main"]
+    paths:
+      - "sara_agente.py"
+      - "interfaccia.html"
+      - "SRE.spec"
+      - "SRE-Setup.iss"
+      - "requirements-build.txt"
+      - "test_sara_agente.py"
+      - ".github/workflows/main.yml"
   workflow_dispatch:
 
 permissions:
   contents: write
+
+concurrency:
+  group: build-sre-exe
+  cancel-in-progress: false
 
 jobs:
   build:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Leggi versione da sara_agente.py
+        id: versione
+        shell: pwsh
+        run: |
+          $testo = Get-Content sara_agente.py -Raw
+          if ($testo -notmatch 'VERSIONE\s*=\s*"([0-9]+\.[0-9]+\.[0-9]+)"') {
+            throw "VERSIONE X.Y.Z non trovata in sara_agente.py"
+          }
+          $versione = $Matches[1]
+          $tag = "v$versione"
+          "versione=$versione" >> $env:GITHUB_OUTPUT
+          "tag=$tag" >> $env:GITHUB_OUTPUT
+          Write-Host "Versione S.R.E.: $versione (tag $tag)"
+
+      - name: Controlla se Release esiste già
+        id: release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = "${{ steps.versione.outputs.tag }}"
+          gh release view $tag --repo "${{ github.repository }}" *> $null
+          if ($LASTEXITCODE -eq 0) {
+            "esiste=true" >> $env:GITHUB_OUTPUT
+            Write-Host "Release $tag già presente: nessuna nuova build."
+          } else {
+            "esiste=false" >> $env:GITHUB_OUTPUT
+            Write-Host "Release $tag assente: build e pubblicazione automatiche."
+          }
+          exit 0
+
       - uses: actions/setup-python@v5
+        if: steps.release.outputs.esiste == 'false'
         with:
           python-version: "3.12"
+
       - name: Installa strumenti build
+        if: steps.release.outputs.esiste == 'false'
         run: pip install -r requirements-build.txt
+
       - name: Recupera sfondo e icona dalla Release precedente
+        if: steps.release.outputs.esiste == 'false'
         shell: pwsh
         run: |
           Invoke-WebRequest "https://github.com/${{ github.repository }}/releases/download/v0.6.2/SRE-Sara-Radiance-Entity-0.6.2.zip" -OutFile precedente.zip
@@ -30,31 +83,47 @@ jobs:
           if (-not $sfondo -or -not $icona) { throw "Sfondo o icona non trovati nello ZIP precedente" }
           Copy-Item $sfondo.FullName, $icona.FullName -Destination . -Force
           Get-ChildItem sfondo-sre.jpg, SRE.ico | Select-Object Name, Length
+
       - name: Test
+        if: steps.release.outputs.esiste == 'false'
         run: python -m unittest -q
+
       - name: Costruisci SRE.exe
+        if: steps.release.outputs.esiste == 'false'
         run: python -m PyInstaller --clean --noconfirm SRE.spec
+
       - name: Costruisci installer SRE-Setup.exe
+        if: steps.release.outputs.esiste == 'false'
         shell: pwsh
         run: |
           $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
           if (Test-Path $iscc) { & $iscc SRE-Setup.iss } else { Write-Host "Inno Setup assente: solo SRE.exe" }
+
       - name: Manifest aggiornamento (hash SRE.exe)
+        if: steps.release.outputs.esiste == 'false'
         shell: pwsh
         run: |
-          $versione = "${{ github.ref_name }}".TrimStart("v")
+          $versione = "${{ steps.versione.outputs.versione }}"
+          $tag = "${{ steps.versione.outputs.tag }}"
           $hash = (Get-FileHash dist\SRE.exe -Algorithm SHA256).Hash.ToLower()
           $manifest = @{
             versione = $versione
             sha256 = $hash
             note = "S.R.E. $versione app Windows .exe, finestra propria."
-            pacchetto_url = "https://github.com/${{ github.repository }}/releases/download/${{ github.ref_name }}/SRE.exe"
+            pacchetto_url = "https://github.com/${{ github.repository }}/releases/download/$tag/SRE.exe"
           } | ConvertTo-Json
           Set-Content -Path manifest.json -Value $manifest -Encoding utf8
           Get-Content manifest.json
-      - name: Pubblica nella Release
+
+      - name: Crea tag, Release e pubblica asset
+        if: steps.release.outputs.esiste == 'false'
         uses: softprops/action-gh-release@v2
         with:
+          tag_name: ${{ steps.versione.outputs.tag }}
+          name: S.R.E. ${{ steps.versione.outputs.versione }}
+          target_commitish: ${{ github.sha }}
+          generate_release_notes: true
+          fail_on_unmatched_files: false
           files: |
             dist/SRE.exe
             dist/SRE-Setup.exe
