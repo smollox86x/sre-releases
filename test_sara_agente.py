@@ -231,7 +231,8 @@ class TestSaraAgente(unittest.TestCase):
         codice = Path(__file__).with_name("sara_agente.py").read_text(encoding="utf-8")
         spec = Path(__file__).with_name("SRE.spec").read_text(encoding="utf-8")
         iss = Path(__file__).with_name("SRE-Setup.iss").read_text(encoding="utf-8")
-        workflow = (Path(__file__).parent / ".github" / "workflows" / "build-exe.yml").read_text(encoding="utf-8")
+        # Nel repo il workflow reale si chiama main.yml (incollato da Marco).
+        workflow = (Path(__file__).parent / ".github" / "workflows" / "main.yml").read_text(encoding="utf-8")
         # Onedir: niente estrazione _MEI, niente errore rimozione temporanea.
         self.assertIn("exclude_binaries=True", spec)
         self.assertIn("COLLECT(", spec)

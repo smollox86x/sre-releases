@@ -21,7 +21,7 @@ Marco ha chiesto un `.exe` perché ZIP/VBS/HTML nel browser è confusionario.
 
 L'ambiente di Sara è Linux: PyInstaller **non** può creare un .exe Windows da Linux. Due strade:
 
-1. **GitHub Actions (consigliata):** repo pubblico `sre-releases` = minuti gratuiti; il workflow `build-exe.yml` costruisce su `windows-latest`, fa i test, crea `SRE.exe`, `SRE-Setup.exe` e `manifest.json` con hash, e li mette nella Release. Nessun `upload-artifact`, quindi **non consuma lo spazio artefatti al 90%**. Serve una volta sola: codice sorgente nel repo (nessun segreto: il segreto di accoppiamento nasce e resta sul Vapex; lo ZIP pubblico già lo contiene in forma .py) e file workflow incollato da Marco dal browser, perché l'integrazione GitHub di Sara non può caricare workflow.
+1. **GitHub Actions (consigliata):** repo pubblico `sre-releases` = minuti gratuiti; il workflow `main.yml` costruisce su `windows-latest`, fa i test, crea `SRE.exe`, `SRE-Setup.exe` e `manifest.json` con hash, e li mette nella Release. Nessun `upload-artifact`, quindi **non consuma lo spazio artefatti al 90%**. Serve una volta sola: codice sorgente nel repo (nessun segreto: il segreto di accoppiamento nasce e resta sul Vapex; lo ZIP pubblico già lo contiene in forma .py) e file workflow incollato da Marco dal browser, perché l'integrazione GitHub di Sara non può caricare workflow.
 2. **Locale sul Vapex:** doppio clic `build-exe.bat` (scarica PyInstaller+pywebview una volta, Python già presente). Utile per la prima prova immediata, scomodo a ogni versione.
 
 ## File nuovi
@@ -29,7 +29,7 @@ L'ambiente di Sara è Linux: PyInstaller **non** può creare un .exe Windows da 
 - `SRE.spec` — ricetta PyInstaller onedir (icona, niente console, niente _MEI).
 - `requirements-build.txt`, `build-exe.bat` — build locale Vapex.
 - `SRE-Setup.iss` — installer Inno Setup (icona desktop, disinstallazione, senza diritti amministratore).
-- `.github/workflows/build-exe.yml` — build automatica a ogni tag `v*`.
+- `.github/workflows/main.yml` — build automatica a ogni nuova versione su `main`.
 
 ## Prova sul Vapex (checklist)
 
