@@ -191,20 +191,20 @@ class TestSaraAgente(unittest.TestCase):
             archivio.writestr("interfaccia.html", "<html></html>")
             archivio.writestr("sfondo-sre.jpg", b"\xff\xd8")
         pacchetto = pacchetto_io.getvalue()
-        manifest = {"versione": "0.8", "sha256": hashlib.sha256(pacchetto).hexdigest(), "note": "prova"}
+        manifest = {"versione": "0.9.0", "sha256": hashlib.sha256(pacchetto).hexdigest(), "note": "prova"}
         self.assertTrue(controlla_manifest(manifest)["disponibile"])
         with self.assertRaises(ValueError):
             controlla_manifest({**manifest, "pacchetto_url": "https://example.com/pacchetto.zip"})
-        ok = controlla_manifest({**manifest, "pacchetto_url": "https://github.com/smollox86x/sre-releases/releases/download/v0.8/SRE.zip"})
+        ok = controlla_manifest({**manifest, "pacchetto_url": "https://github.com/smollox86x/sre-releases/releases/download/v0.9.0/SRE.zip"})
         self.assertTrue(ok["pacchetto_url"].startswith("https://github.com/smollox86x/sre-releases/"))
         with tempfile.TemporaryDirectory() as temporanea:
             base = Path(temporanea); (base / "versions" / "0.6").mkdir(parents=True)
             (base / "current.txt").write_text("0.6")
             destinazione = installa_pacchetto_aggiornamento(pacchetto, manifest, base)
             self.assertTrue((destinazione / "sara_agente.py").exists())
-            self.assertEqual((base / "current.txt").read_text(), "0.8")
+            self.assertEqual((base / "current.txt").read_text(), "0.9.0")
             self.assertEqual((base / "previous.txt").read_text(), "0.6")
-            self.assertEqual((base / "pending.txt").read_text(), "0.8")
+            self.assertEqual((base / "pending.txt").read_text(), "0.9.0")
             with self.assertRaises(ValueError):
                 installa_pacchetto_aggiornamento(pacchetto + b"x", manifest, base)
 
@@ -297,7 +297,7 @@ class TestSaraAgente(unittest.TestCase):
         html = Path(__file__).with_name("interfaccia.html").read_text(encoding="utf-8")
         spec = Path(__file__).with_name("SRE.spec").read_text(encoding="utf-8")
         workflow = (Path(__file__).parent / ".github" / "workflows" / "main.yml").read_text(encoding="utf-8")
-        self.assertIn('VERSIONE = "0.7.9"', codice)
+        self.assertIn('VERSIONE = "0.8.0"', codice)
         self.assertIn("def ascolta_voce_vosk", codice)
         self.assertIn("winsound.Beep(880, 180)", codice)
         self.assertIn("modello-voce-it", codice)
@@ -428,7 +428,7 @@ class TestSaraAgente(unittest.TestCase):
         self.assertIn('URL_CLOUD = "https://cimice-cloud.macanitho.workers.dev"', codice)
         html=(Path(__file__).parent/"interfaccia.html").read_text(encoding="utf-8")
         self.assertIn("anteprimaShot",html); self.assertIn("btnInviaShot",html)
-        self.assertIn('TIPI_COMPITO_SARA = {"stato_pc", "elenco_cartella", "apri_programma", "screenshot"}', codice)
+        self.assertIn('"controllo_pc"', codice)
         interfaccia = Path(__file__).with_name("interfaccia.html").read_text(encoding="utf-8")
         self.assertNotIn("https://", interfaccia)
         self.assertNotIn("http://", interfaccia)
@@ -519,6 +519,111 @@ class TestSaraAgente(unittest.TestCase):
                        "Permessi e aggiornamenti"):
             self.assertIn(atteso, html)
         self.assertNotIn("aggiornamenti v0.7.3", html)
+
+
+    def test_080_validazione_piano_controllo(self):
+        from sara_agente import valida_piano_controllo
+        azioni, livello, motivi = valida_piano_controllo([
+            {"tipo": "finestra_aggancia", "titolo": "Chrome", "lato": "sinistra"},
+            {"tipo": "mouse_clic", "x_percento": 50, "y_percento": 40, "etichetta": "campo ricerca"},
+            {"tipo": "scrivi_testo", "testo": "camper Rimor"},
+            {"tipo": "tasto", "tasto": "invio", "scopo": "cerca"},
+        ], [], None)
+        self.assertEqual(livello, 2); self.assertEqual(motivi, [])
+        # Sensibili: conferma separata, non esecuzione dentro sessione.
+        _, _, motivi = valida_piano_controllo([
+            {"tipo": "mouse_clic", "x_percento": 10, "y_percento": 10, "etichetta": "Invia messaggio"},
+            {"tipo": "finestra_chiudi", "titolo": "Word"},
+        ], [], None)
+        self.assertTrue(any("Invia" in m for m in motivi))
+        self.assertTrue(any("chiusura" in m for m in motivi))
+        # Vietati: shell libera, password, percorsi fuori cartella, programmi liberi.
+        for piano in ([{"tipo": "shell", "comando": "dir"}],
+                      [{"tipo": "scrivi_testo", "testo": "x", "scopo": "password"}],
+                      [{"tipo": "file_copia", "percorso": "../segreto.txt", "destinazione": "a.txt"}],
+                      [{"tipo": "apri_programma", "programma_id": "non-consentito"}],
+                      [{"tipo": "scorciatoia", "combinazione": "ctrl+alt+canc"}]):
+            with self.assertRaises(ValueError):
+                valida_piano_controllo(piano, [], "/tmp/cartella-autorizzata")
+
+    def test_080_sessione_temporanea_e_stop_revoca(self):
+        with tempfile.TemporaryDirectory() as temporanea:
+            app = ApplicazioneSRE(Path(temporanea) / "collegamento.json",
+                                  lambda *a, **k: {"ok": True})
+            self.assertFalse(app.istantanea()["controllo"]["attiva"])
+            dati = app.avvia_sessione_controllo(3, 15, True)
+            self.assertTrue(dati["controllo"]["attiva"])
+            self.assertEqual(dati["controllo"]["livello"], 3)
+            app.stop()
+            self.assertFalse(app.istantanea()["controllo"]["attiva"])
+            self.assertTrue(app._stop_controllo.is_set())
+            app.riattiva()
+            with self.assertRaises(ValueError):
+                app.avvia_sessione_controllo(9, 15, True)
+
+    def test_080_piano_sensibile_richiede_approvazione_separata(self):
+        chiamate = []
+        scade = (datetime.now(timezone.utc) + timedelta(minutes=5)).isoformat()
+        def trasporto(percorso, metodo="GET", dati=None, device_id="", segreto=""):
+            chiamate.append((percorso, dati))
+            if percorso == "/sre/device/poll":
+                return {"compito": {"id": "ctrl12345", "tipo": "controllo_pc", "scade_il": scade,
+                                    "titolo": "invia messaggio",
+                                    "azioni": [{"tipo": "mouse_clic", "x_percento": 50,
+                                                "y_percento": 50, "etichetta": "Invia"}]}}
+            return {"ok": True}
+        with tempfile.TemporaryDirectory() as temporanea:
+            stato = Path(temporanea) / "collegamento.json"
+            stato.write_text(json.dumps({"device_id": "vapex-prova", "segreto": "x" * 40, "accoppiato": True}))
+            app = ApplicazioneSRE(stato, trasporto)
+            app.avvia_sessione_controllo(3, 15, True)
+            app.controlla_cloud_una_volta()
+            # Anche con sessione attiva: sensibile = compito in attesa, non eseguito.
+            self.assertIsNotNone(app.controllo.compito_in_attesa)
+            self.assertIn("Conferma separata", app.controllo.compito_in_attesa.descrizione)
+            self.assertFalse(app._controllo_in_corso)
+            app.rifiuta()
+
+    def test_080_ui_controllo_e_voce(self):
+        html = Path(__file__).with_name("interfaccia.html").read_text(encoding="utf-8")
+        for atteso in ("Controllo completo Sara", "Livello 3 completo",
+                       "Chiudi sessione controllo", "Annulla ultima operazione file",
+                       "attiva controllo completo", "STOP revoca subito",
+                       "password, codici e UAC mai al posto tuo"):
+            self.assertIn(atteso, html)
+        codice = Path(__file__).with_name("sara_agente.py").read_text(encoding="utf-8")
+        for atteso in ("EsecutoreControlloWindows", "SendInput", "WM_CLOSE",
+                       "SHFileOperationW", "screenshot_verifica",
+                       "/api/avvia-sessione-controllo"):
+            self.assertIn(atteso, codice)
+
+
+    def test_080_tasto_globale_ctrl_alt_s_configurabile(self):
+        from sara_agente import valida_tasto_globale, etichetta_tasto_globale, TASTO_GLOBALE_PREDEFINITO
+        self.assertEqual(TASTO_GLOBALE_PREDEFINITO, "ctrl+alt+s")
+        combinazione, maschera, vk = valida_tasto_globale("Ctrl+Alt+S")
+        self.assertEqual(combinazione, "ctrl+alt+s")
+        self.assertEqual(etichetta_tasto_globale(combinazione), "Ctrl+Alt+S")
+        self.assertTrue(maschera & 0x0002 and maschera & 0x0001)
+        for invalida in ("s", "shift+s", "ctrl+alt", "ctrl+ctrl+s", "ctrl+alt+invio"):
+            with self.assertRaises(ValueError):
+                valida_tasto_globale(invalida)
+        with tempfile.TemporaryDirectory() as temporanea:
+            app = ApplicazioneSRE(Path(temporanea) / "collegamento.json", lambda *a, **k: {"ok": True})
+            self.assertEqual(app.istantanea()["tasto_globale"]["etichetta"], "Ctrl+Alt+S")
+            dati = app.imposta_tasto_globale("ctrl+alt+spazio")
+            self.assertEqual(dati["tasto_globale"]["combinazione"], "ctrl+alt+spazio")
+            # secondo tocco durante ascolto = interruzione
+            app._ascolto_attivo = True
+            app._tasto_globale_premuto()
+            self.assertTrue(app._annulla_ascolto.is_set())
+        html = Path(__file__).with_name("interfaccia.html").read_text(encoding="utf-8")
+        for atteso in ("Tasto globale push-to-talk", "indicatoreAscolto",
+                       "Registra combinazione", "Ctrl+Alt+S"):
+            self.assertIn(atteso, html)
+        codice = Path(__file__).with_name("sara_agente.py").read_text(encoding="utf-8")
+        self.assertIn("RegisterHotKey", codice)
+        self.assertIn("MOD_NOREPEAT", codice.replace("0x4000", "MOD_NOREPEAT"))
 
 
 if __name__ == "__main__":

@@ -237,6 +237,15 @@
   .nodo.voce.ascolto{border-color:#8fe3a0;box-shadow:0 0 2.4cqw rgba(143,227,160,.75)}
   .nota-anteprima{display:none}
   }
+  .indicatore-ascolto{position:absolute;left:50%;top:9.2%;transform:translateX(-50%);z-index:45;
+    display:none;align-items:center;gap:.6cqw;border:2px solid var(--ambra);
+    background:rgba(43,22,8,.97);color:var(--oro);border-radius:999px;
+    padding:.55cqw 1.1cqw;font-weight:750;font-size:clamp(12px,.9cqw,18px);
+    box-shadow:0 0 2.2cqw rgba(255,184,77,.55)}
+  .indicatore-ascolto .punto-ascolto{width:.9cqw;height:.9cqw;min-width:12px;min-height:12px;
+    border-radius:50%;background:var(--ambra);box-shadow:0 0 1.2cqw var(--ambra);
+    animation:pulsa-ascolto 1s ease-in-out infinite}
+  @keyframes pulsa-ascolto{50%{opacity:.35;transform:scale(.8)}}
 </style>
 </head>
 <body>
@@ -256,6 +265,7 @@
   </div>
 
   <div class="avviso" id="avviso" role="alert"></div>
+  <div class="indicatore-ascolto" id="indicatoreAscolto" role="status"><span class="punto-ascolto"></span><span id="indicatoreAscoltoTesto">🎙 Sto ascoltando… parla dopo il bip</span></div>
   <div class="banner-aggiornamento" id="bannerAggiornamento" role="status">
     <span id="bannerAggiornamentoTesto"></span>
     <button id="btnChiudiBannerAggiornamento">Ho capito</button>
@@ -371,6 +381,7 @@ const $ = id => document.getElementById(id);
 let datiCorrenti = null;
 let sezioneAperta = "mappa";
 let screenshotMostrato = "";
+let ultimaRichiestaAscolto = 0;
 
 document.documentElement.style.setProperty(
   "--sfondo", `url("/sfondo-sre.jpg?token=${encodeURIComponent(token)}")`);
@@ -489,7 +500,7 @@ function contenutoCassetto(sezione, dati){
     box.append(
       stato,
       riga,
-      el("p", "Comandi: «controlla il PC», «scegli cartella», «apri Arduino», «screenshot», «invia screenshot», «approva», «rifiuta», «stop», «riattiva». Ogni compito resta in attesa finché non dici o tocchi Approva; STOP è immediato.", "testo"),
+      el("p", "Comandi: «controlla il PC», «scegli cartella», «apri Arduino», «attiva controllo completo», «disattiva controllo», «screenshot», «invia screenshot», «approva», «rifiuta», «stop», «riattiva». Ogni compito resta in attesa finché non dici o tocchi Approva; STOP è immediato.", "testo"),
       el("p", "Privacy: il microfono si apre solo dopo il tuo clic e per una sola frase, mai in ascolto continuo. Il riconoscimento è Vosk italiano offline, sul Vapex; S.R.E. non registra e non salva audio. La voce di risposta è quella di Windows, non la voce Sara di Muse.", "testo"),
       rigaTesto
     );
@@ -498,11 +509,13 @@ function contenutoCassetto(sezione, dati){
     for(const voce of [
       "✓ Stato PC in sola lettura",
       "✓ Elenco di una cartella scelta da te, solo dopo approvazione",
-      "✓ Sara può proporre stato PC, elenco cartella autorizzata, apertura programma consentito o screenshot; approvi tu qui, a clic o a voce",
+      "✓ Sara può proporre stato PC, elenco cartella autorizzata, apertura programma consentito, screenshot o un piano di controllo completo; approvi tu qui, a clic o a voce",
+      "✓ Controllo completo 0.8.0: sessione temporanea a livelli attivata da te — finestre, mouse, tastiera e file nella cartella autorizzata",
+      "✓ Invii, cancellazioni, installazioni, pagamenti, password e UAC: conferma separata o mai al posto tuo",
       "✓ Screenshot: anteprima locale e seconda approvazione separata prima dell'invio a Sara",
       "✓ Aggiornamenti solo con clic Aggiorna, hash verificato, backup e rollback",
-      "✕ Nessun comando shell o argomento libero",
-      "✕ Nessuna modifica, spostamento o cancellazione di file",
+      "✕ Nessun comando shell o argomento libero, nessun percorso libero",
+      "✕ File fuori dalla cartella autorizzata, sovrascritture silenziose e cancellazioni definitive",
       "🎙 Microfono solo dopo il tuo clic, per una frase; il riconoscimento del browser può usare un servizio del browser"
     ]) lista.append(el("li", voce));
     box.append(lista);
@@ -545,6 +558,65 @@ function contenutoCassetto(sezione, dati){
     aggiungi.addEventListener("click", () => esegui("/api/aggiungi-programma"));
     programmiBox.append(aggiungi);
     box.append(programmiBox);
+    const tastoBox = el("div", undefined, "voce-box");
+    tastoBox.append(el("h2", "Tasto globale push-to-talk"));
+    const tg = dati.tasto_globale || {};
+    tastoBox.append(el("p", tg.errore ? `⚠️ ${tg.errore}` :
+      `Premi ${tg.etichetta || "Ctrl+Alt+S"} da qualsiasi app per parlare con S.R.E.; premilo di nuovo per interrompere l'ascolto. Indicatore ambrato visibile mentre ascolto.`, "testo"));
+    const rigaTasto = el("div", undefined, "voce-riga");
+    for(const combo of ["ctrl+alt+s","ctrl+alt+spazio","ctrl+shift+s","ctrl+alt+v"]){
+      const bottone = el("button", combo.replace("ctrl","Ctrl").replace("alt","Alt").replace("shift","Shift").replace("spazio","Spazio").replace(/\+([a-z])$/,(m,c)=>"+"+c.toUpperCase()));
+      if(tg.combinazione === combo) bottone.className = "approva";
+      bottone.addEventListener("click", () => esegui("/api/imposta-tasto-globale", {combinazione: combo}));
+      rigaTasto.append(bottone);
+    }
+    const registra = el("button", "Registra combinazione…");
+    registra.addEventListener("click", () => {
+      registra.textContent = "Premi ora la combinazione…";
+      const ascoltaTasti = evento => {
+        evento.preventDefault();
+        const tasto = evento.key === " " ? "spazio" : evento.key.toLowerCase();
+        if(["control","alt","shift","meta"].includes(tasto)) return;
+        document.removeEventListener("keydown", ascoltaTasti, true);
+        const parti = [];
+        if(evento.ctrlKey) parti.push("ctrl");
+        if(evento.altKey) parti.push("alt");
+        if(evento.shiftKey) parti.push("shift");
+        if(evento.metaKey) parti.push("win");
+        parti.push(tasto);
+        esegui("/api/imposta-tasto-globale", {combinazione: parti.join("+")});
+      };
+      document.addEventListener("keydown", ascoltaTasti, true);
+    });
+    rigaTasto.append(registra);
+    tastoBox.append(rigaTasto);
+    box.append(tastoBox);
+    const ctrlBox = el("div", undefined, "voce-box");
+    ctrlBox.append(el("h2", "Controllo completo Sara"));
+    const ctrl = dati.controllo || {};
+    if(ctrl.attiva){
+      ctrlBox.append(el("p", `🟢 Sessione attiva: livello ${ctrl.livello} · ${ctrl.minuti_restanti} minuti restanti · screenshot verifica ${ctrl.screenshot_verifica ? "sì" : "no"}${ctrl.in_corso ? " · Sara sta lavorando ora" : ""}. STOP revoca subito.`, "testo"));
+      const chiudiCtrl = el("button", "Chiudi sessione controllo");
+      chiudiCtrl.className = "rifiuta";
+      chiudiCtrl.addEventListener("click", () => esegui("/api/chiudi-sessione-controllo"));
+      ctrlBox.append(chiudiCtrl);
+    }else{
+      ctrlBox.append(el("p", "Spento. Attiva una sessione temporanea: Sara potrà aprire/chiudere/spostare finestre, cliccare e scrivere nelle app e lavorare sui file della cartella autorizzata. Invii, cancellazioni, installazioni e pagamenti chiedono sempre conferma separata; password, codici e UAC mai al posto tuo.", "testo"));
+      const rigaCtrl = el("div", undefined, "voce-riga");
+      for(const [livello, minuti, etichetta] of [[1,15,"Livello 1 · finestre · 15 min"],[2,15,"Livello 2 · + mouse/tastiera · 15 min"],[3,15,"Livello 3 completo · 15 min"],[3,60,"Livello 3 completo · 60 min"]]){
+        const bottone = el("button", etichetta);
+        if(livello === 3) bottone.className = "approva";
+        bottone.addEventListener("click", () => esegui("/api/avvia-sessione-controllo", {livello, minuti, screenshot_verifica: true}));
+        rigaCtrl.append(bottone);
+      }
+      ctrlBox.append(rigaCtrl);
+    }
+    if(ctrl.ultimo_piano && ctrl.ultimo_piano.stato && ctrl.ultimo_piano.stato !== "nessuno")
+      ctrlBox.append(el("p", `Ultimo piano: ${ctrl.ultimo_piano.stato}${ctrl.ultimo_piano.messaggio ? " — " + ctrl.ultimo_piano.messaggio : ""}`, "testo"));
+    const annullaFile = el("button", "Annulla ultima operazione file");
+    annullaFile.addEventListener("click", () => esegui("/api/annulla-operazione-file"));
+    ctrlBox.append(annullaFile);
+    box.append(ctrlBox);
     const shotBox = el("div", undefined, "voce-box");
     shotBox.append(el("h2", "Screenshot"));
     if(dati.screenshot){
@@ -696,6 +768,13 @@ function aggiorna(dati){
     setTimeout(() => esegui("/api/riavvia"), 1200);
   }
   mostraErrore("");
+  const tgDati = dati.tasto_globale || {};
+  const inAscolto = Boolean(tgDati.ascolto_attivo) || statoVoceAscolto;
+  $("indicatoreAscolto").style.display = inAscolto ? "flex" : "none";
+  if(tgDati.richiesta_ascolto_id && tgDati.richiesta_ascolto_id !== ultimaRichiestaAscolto){
+    ultimaRichiestaAscolto = tgDati.richiesta_ascolto_id;
+    if(!statoVoceAscolto) setTimeout(avviaAscolto, 50);
+  }
   $("versione").textContent = dati.versione;
   $("versioneLato").textContent = dati.versione;
   $("stato").classList.toggle("fermata", dati.fermato);
@@ -819,7 +898,7 @@ async function gestisciComando(testoOriginale){
       return;
     }
     await esegui("/api/approva");
-    impostaStatoVoce("Compito approvato e completato in sola lettura.");
+    impostaStatoVoce("Compito approvato.");
     parla("Compito approvato e completato.");
     return;
   }
@@ -833,6 +912,16 @@ async function gestisciComando(testoOriginale){
     impostaStatoVoce("Compito rifiutato. Non ho fatto nulla.");
     parla("Compito rifiutato.");
     return;
+  }
+  if(/attiva controllo|controllo completo/.test(testo)){
+    await esegui("/api/avvia-sessione-controllo", {livello: 3, minuti: 15, screenshot_verifica: true});
+    impostaStatoVoce("Sessione controllo completo attiva per 15 minuti, livello 3. STOP revoca subito.");
+    parla("Controllo completo attivo per quindici minuti. Di stop per fermarlo."); return;
+  }
+  if(/disattiva controllo|chiudi controllo/.test(testo)){
+    await esegui("/api/chiudi-sessione-controllo");
+    impostaStatoVoce("Sessione controllo chiusa: permessi revocati.");
+    parla("Sessione controllo chiusa."); return;
   }
   if(/invia.*screenshot|manda.*screenshot/.test(testo)){
     await esegui("/api/invia-screenshot");
@@ -993,7 +1082,7 @@ chiama("/api/stato").then(aggiorna).catch(errore => mostraErrore(errore.message)
   const inCorso = prog && !["nessuna","errore"].includes(prog.fase);
   setTimeout(() => {
     chiama("/api/stato").then(aggiorna).catch(()=>{}).finally(pianificaPoll);
-  }, inCorso ? 1000 : 5000);
+  }, 1000);
 })();
 </script>
 </body>

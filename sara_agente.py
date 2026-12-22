@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
-"""S.R.E. - Sara Radiance Entity, agente locale personale, versione 0.7.8.
+"""S.R.E. - Sara Radiance Entity, agente locale personale, versione 0.8.0.
 
 Interfaccia HTML/CSS/JS locale sull'immagine calda approvata da Marco,
 servita solo su 127.0.0.1 da Python standard library. I valori veri e
 i controlli reali sono sovrapposti all'immagine e coprono i valori di
 esempio dell'anteprima. Protezioni:
-- azioni limitate e approvate: lettura, apertura programmi consentiti, screenshot con doppia approvazione;
+- controllo completo supervisionato (0.8.0): sessione temporanea a livelli, finestre, mouse/tastiera, file autorizzati;
 - interfaccia solo loopback con token; rete in uscita solo HTTPS verso cimice-cloud per compiti Sara approvati localmente;
 - nessun comando shell;
-- nessuna cancellazione o modifica dei file dell'utente;
+- file solo nella cartella autorizzata, cancellazione solo nel Cestino, nessuna sovrascrittura silenziosa;
 - ogni compito richiede approvazione esplicita;
 - pulsante STOP che blocca le azioni;
 - voce push-to-talk offline Vosk italiano: microfono solo dopo clic, una frase, nessun audio salvato.
@@ -45,7 +45,7 @@ from typing import Callable, Iterable, Optional
 from urllib.parse import parse_qs, urlparse
 
 
-VERSIONE = "0.7.9"
+VERSIONE = "0.8.0"
 NOME_APP = "S.R.E. — Sara Radiance Entity"
 FRASE_APP = "Una luce che collega, non comanda."
 MAX_ELEMENTI_CARTELLA = 500
@@ -54,7 +54,7 @@ URL_CLOUD = "https://cimice-cloud.macanitho.workers.dev"  # solo postino compiti
 # Aggiornamenti: GitHub Releases, repo pubblico senza segreti, niente Actions.
 URL_MANIFEST_GITHUB = "https://github.com/smollox86x/sre-releases/releases/latest/download/manifest.json"
 PREFISSO_PACCHETTO_GITHUB = "https://github.com/smollox86x/sre-releases/releases/download/"
-TIPI_COMPITO_SARA = {"stato_pc", "elenco_cartella", "apri_programma", "screenshot"}
+TIPI_COMPITO_SARA = {"stato_pc", "elenco_cartella", "apri_programma", "screenshot", "controllo_pc"}
 INTERVALLO_POLL_SECONDI = 15
 INTERVALLO_POLL_MAX_SECONDI = 300  # backoff su errore/429 Cloudflare
 RINNOVO_PROGRAMMI_SECONDI = 12 * 3600  # ripubblica programmi al massimo ogni 12 ore
@@ -365,197 +365,200 @@ def cartella_risorse() -> Path:
 # temporanea PyInstaller (_MEI...) perde interfaccia.html, l'app parte
 # comunque invece di mostrare "Unhandled exception in script".
 _INTERFACCIA_RISERVA_B64 = (
-    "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"
+    "eNrtfV1zI8d22Pv+itZIewVIwBAACX6AS8orSvJVoo/1ciU7Wa21Q2AAzt3BDO5gwN0VySq9JI9xUrHjxGWXXU7K5ZT9kMpLUrkPqZL+if5A/B"
+    "NyPvpzpgcEVjflPPi6rCVmuk+f7j59vvvMg7c++vLsyb949LG4LOfp6b0H+I9Io2x2EiRlgA/iaAL/zOMyEuPLqFjG5UmwKqfdw0A9zqJ5fBJc"
+    "JfHLRV6UgRjnWRln0OxlMikvTybxVTKOu/SjI5IsKZMo7S7HURqf9BFImZRpfHoePg4/DsVP3/+xOI+KSDyOJkmUjWPxcQYNXj/Y4Wb3HizL1/"
+    "ivEO9dX+SvusvkuySbjS7yYhIXXXhyC69GRZ6X1/CHEN1uNL8ootHb0+nF4d7kuNvNixx/TY4OI/g1LuI5vZ3ux4fwexldXCTwID4c7x9FxxLG"
+    "IsqyOE3zUTG7iFp7u53BoHPYCY967WPzcsBvh0ed3d1Of68THh62FQDET/YeDIed/uFe5+CgEw6HCOAqBuRHbx9O492oB7+LfLkEHOPe7t7gAi"
+    "HgnHBrOhf55PX1PCpmSTbqHc+TrHsZJ7PLctTv9e4fX0TjF7MiX2WT0dv9/d5Fb+94nKd5MbqKipacqsRoCpvUnUbzJH09Cs7jWR6Lrz4NOsvX"
+    "yzKed1dJZxlly+4yLpIpDk7jTpLlIo1ej2ZFMjmGv2BXE2i9HI1hu+Oigs7V5XEOE5um+cvRZTKZxBkC2nlPPIrScb6EPsk4F/390dFIpO8m83"
+    "kEk4pFtFgU+VUEdPXj3wIliotoGYurZJlcRSIS5aosc7EcX8bFPA9pJuIJPEtEIq4imCr8AziLGH4jHRZ5miaiiCP47zLPoGt+VcAQ+bLERuMc"
+    "BstyhqMhTODVMp4vkhz+XMazLILGuMPvRjDPRZHMo1C8twO9wgXO5RrAAVXn2aiIU2h7FR8TtY9gQVq4Ei87/YOD8ODw6rJ9HC0X8bjsFtAuH/"
+    "X3d454PxDZCOZfdMvXi3iUZCn8QOKOq6vo7PIggn0+ZBDmeRcwnMVy15ew1ZO8bXUjsEQxokI2XT0TuaUMGI/ZZTQBFHqiJ/Z7i1eCKLnXwf8L"
+    "94dtohHcm+waKQvwhx1KymMis5dMEwe93rE8pgUc7tVyFB6Mf/1SPhv1AeoyT5OJYLzpxEhqXUSTCZ5yOC/QQ4SH2G+8KpZA24s8IVQ9lE5rqC"
+    "gyHAyr6zTCBlHRnSE+MOFW/7A3iWcdmtxRrzMcdPr7cMqHbX603+/s7nX6A3pkzXl0iXs0yvKyNQKKiS7SeNK+niYp4DW6KHD8LF4uW/2wf2h3"
+    "m+bj1bKLxA09rvNVifiMdisLAfyqfSxfdvPpFFjwaLB4ZcFRY17ni2gMzHIU7g3U8gBS3QiY08t4cssUy8zKEG10AaOtytgmLB5ZtW1vskfu1v"
+    "Zxh/S2HeGu9XmzLVrCJ2IQ7uE/NkHtDdodgplkMFkgORy3JzT3HPQPOv1d4L+DHtP1pMgXXbXe6apoDRev2ubgRKsydyYvLgeaiwJgJismVjob"
+    "4zSaL1p9GLYDxxbedfoEMY1LGKK7xGXGefUP4znPvoxfld2yAKY5zYv5aLVYxMUYWJdDlriThEcZL8v82n7FYqdKsnvDBqQOB4TUPiBFAKPvYC"
+    "cTzaGnafzqGP/TfQncboT/OZ7BH3KiPPVumS/4CFog9CmGzqO+6Iu9wf1NcWDOfX33+Xp7fDQdjgedtw/iyd5Rvy0X6e3+we6wP1ZMQj68OIqn"
+    "Fz0aAYRRsio3GmE/Huz1Dztv7x30h72JHgHF/mRAwC6QFopuNJsleYE6TFb6DkUaT8vRELgkrlZ/N4TlMNtMfwHLj/+g1YU27ePvukk2gZXb6z"
+    "NZqA3J8iyGZX/FatBouH+/fqSU/LdmxxS/19nfQ8aDXMd31pgd6sN2oA9bhZia9nGo99HD7/mM1k4oYAIydZa5GgDR2KGiKN8Kh3FR5EV87e7x"
+    "dHoYHUS1mfdBy9o96gyQB++1JcyiiCqbJmdIXMZVQhavtudcR0fQa43M5T3pdfq9Dqp4w0a8TifJ1bWtnvHe9+4fewa8SzIdMVmzEtuR6mubSZ"
+    "EplqCLcG8pYuA7hNQ0WiaVtbqTQ+x5OWGPOCETyp468HXwAjhjdr1+yT2T16TbZ/G+jzhoWTYcrhsNnpfAElTrfoV7yDMlfyHfkce/CRxAA1Wz"
+    "EZ60Iix2AlZERcthbngFcv23yFB66xnKwMdQNjpW//9wlNt7bCB8iGdJLFcgQmF34hGp6bFYllGZ7+RFVJBibnR01My1/cB6OR9H6tG0BQe98I"
+    "A3YQgIq9M5OAAivH8sp7hHb9QeDCp7QGfIwwV/tQLrYvq6Kw3hEaoLcfciLl/GwErolJHiWz3ztBy7aBx2wDQ8GtyldlVPkuYjeuN2pbq8oXpj"
+    "0/H+sOez3+yVBX1qlVX0GDJl29WW4RTsNbTpPD3I2K31EMs5aK1eFcnGcgg2xctLWH3SyWI4FsjJCBgaiZO4afcHg1Aewf2wZ3a/D0zuZ+4+7S"
+    "8xsrs2eN+zwTUPwd6wQUo5jHMwIJbp2S9ehppax84DKZEUGo7uQaxoERUwq00ojQ402FhrxMdAi49j374SwPpm1mQxqdr6IRz+ZLFMlvXJKla+"
+    "gbZ4EO2BIQ3a4mQwNtpi3Wti8TFlmvSkeWKfTMXIHhXAo7Lv0HGxTLJkCUuqmNkMHRIlOhaqnEz7GJSLQQK5JrpFM1aKjgP6k7cQfuxrut0/RN"
+    "pWdNsf+unQOLH2pTgvQG+4th1DvxvnYChEneBJMo+X4ov4pXicz6Ms6JBjyPIk2Zt9AJvdZ0ujs9sjs8mRGv1DaYAA2SLR9FjgEw7AMtFSJmMm"
+    "hQXrkrdPSTvudEidNO33jh2/lGXm+NFjCaWZXnVYkVbMqA24+b457MoNCQQ4p2M9gT9jz7keHLbVFFRzOOuedSC1ZJRGsBjjyySdeNgtHwniRS"
+    "PyNjCMpCSbLr6+m8sgNj4VwD3kB/pwVwiEyaG21ANc6iM+9od1QtgdqoPyRT4xXroFCP9EZPio4n6rCHlo4pPumvAH8nAcoY7l+t0qk0V1jM34"
+    "uiZGiliHtbG69jxJCgBLHjMYfZ75JAJBrpKRfGftnHzirnbt6KJbPDUcbJwU4zQWUSkAQbE7vN+p7e3unnRfmRM/aIuDwX1HsPioQ/tZDpv8LA"
+    "O/ikdOFVY+DDr7+519UPR6B+1Oj114os//2HrgLnvIaHPZr3ZdB71XAa2ouIege2IQDrxDD4cGtggT2Irouka0+8S+aITOoE61focOQby4th0r"
+    "gzVK1yHznwMPcxwaeGRMVQEcYf99PlODJlFac3w6iCkmg4OEizELlt0+WSLQYLcX7t23jo5pCzsfc+v9nmo9OLRb71ut8T9A7iDZQONjpWsYHk"
+    "mV+xA2QwuvPoJw7CyeDkVuzAKHV/lYjT8kRY1ADcKjocFg18KgiGcodOXou3soI7HLwQCa6R49qweYHHPku9xjeKCUROix5/ZgxnUG2GZZBJIb"
+    "hTuxMG2vyKkLtlwAkQS0E1vcMxeTzbSz9bqQ2zYcahvR0lD36Lnc290hnDJL1O/fJeoPlLzjMUv4D4xYI9IhnYEeUemgXzUNDsA0qHBygjqJwR"
+    "IHxSZ3zgHL4o18nesEtnE2aoWQXRdR9vrlZVzESm6CsgR2d52vKvVhf8hKB5vpoDkCq46aV3/viAxC7+rv06+tV1+OeV3XW/Ys9+zIQVCgM2lL"
+    "vaT/JmrJ0KOWbKdMaYxLn/l2azWYmFBmVYOxxvMYpJ6dx7CfTzXy2yL7jPOuz6nfu9Op7zoqkmzKjgr3+MdX5FSKxfmTLx/Vj720dXGJm2xUYn"
+    "FMj5rbHe7b/okjlwAPXQuV6Qr+04XlXqAu02UlZYmRyXn0CmRuf1q0BcZHzH8M7TTpMs0m7cF2Pot+Xcfk48mxoqbIDm34Ki2TObAaY8Zaj6X7"
+    "QK3ERZqPX9Qktz+c0xjJ8Z6AmjiWrE+dnYFW6SVieI7f2MjdkEPyMQRy2cT2nfb29kDHe/tib7DbP1T6BKHYMByr9ZYGU11GWMVKxJb20zNtmz"
+    "tVYgF1a0TGgKRZv8EqqHwD2BA8poAk/Lso8imbVnBYpbmRRuKX+TwWcDiSLF9GI84IWCaTGM6pWMYUG+uICzjhk3Gxml/AuV6s0iUa6wAZVhTU"
+    "DJUUANSyjEut9IT6FNOfJFTwD0ki9Lc6wrvGmiWb1zkbvTvDErCPgx6JGhWXULiEEZCx5f9fwxv6B/cFsAXJy2kFrjcwfCwBphAGdZa8QkdVQS"
+    "SFbLM9uqu9XpsF60HBh7n3h1awfq+HYvfIxOrVZEQIZxRM6fx6C1OWNaI+WwW72uqpsxRX866xA0XGVVy8DMvGz8moWMeAanhpdat6TPfWcbua"
+    "KeOgLd2JG/lCWQG0BDwei9ru1t2NFn00+yItK9mIECK6gya1c23M4sBoMfZMlSVaDQNaJNvv+Tr+DCdkbSOlJ9JjKCm3o01YsF7fAa/EYCt7fd"
+    "3XMB3kgXE3jRpSERq8uMaJa59oMlTW6JW7PaNXEk3t18NJQ5mjgey6K9n1JpzH9mRb4d+ewwC7mHMRldFmNHtUp6pDFmR0hI/rCnUTI+u1/TrT"
+    "cNDZ7VEukQ4hl1lXiZLrhqCGEUDXW5C2MZ3uBCtcwNrBUV1GO4NmY25Z07Q9HIjEXp3q/UiEwDpXk0TZmyRvVbLP26r1GRlI8PTaSQiqSimwYi"
+    "v5AzLpRDkRMNoq3yCSjBGPX/cmSnuRqUX2kr8MuaJ33B6QfmtpjwOUmNd1Ld0kvZ7tJUmjxTIeqT/uju4RuMtOObmusmJN4uxWY8fd5iTeV1mu"
+    "sLplMo5SCRuO+RqDrbysEdrdsq0mwgZrRFjj7nFwziUGW9QCwcBUo2VnnoMyiGelQRGum5IuPxt65Y99BsFQ7OpTaJxPlciHUQCVE2OPYyCeyI"
+    "dmXL/F7DL0u2Fqtcdjsa9VA2rEEfe74w2o392ZcuBnnDaY3uHmcxp65sTB6WgJa6XRrmSOVJzPfStbsU+enQMA2qMZcWpfAeCKhAMv1tkehMjs"
+    "arjtsaeNOWWv6s+1eB/hC3pztGmSX120uXBqIWHQQzir1GqTZItVyU0G0GSwpziWkrdOtm9j2HRN9tRW/gKftmelBFeQT6OLOHWXyzJSPKK/MS"
+    "q9kd9Lu6i3IqhBE0EdSILS8WDolZceXxFFokd798WBsSP3K3bkGpPtQLla/B4dHRjEnGNnh9g7X/XosIzTsrWe80ssStRyfve902Wz1aV5TzNH"
+    "G7lTrGAsssN4cIDaBzGZz+TRcFSCY0sW5xe/wpDiNClHMn3fyc3v1fPdNZFWBlP5u47nN8vLqKsb3pVJdsSOwQ1SyfryyoHMHDu87wlCrvXw3R"
+    "E1tFXfuxNHBodWRv8GKm1NJ2jyKm2eNkJxHKSzVRELTPzDMA00iAVyctA4bO8tRgkiMYUjnlg5ajqWw2CidWHpo+O7TJA7nKyHm+QNaQ+Kb1Gr"
+    "a9NgFujpqECRdGgpZ7SdN0duLKXHYpjPl1Y4dNxDPWFlFKxLF6ogg6ukgnp7uzpSY2HTHyAGNWwaYvDrMqtkcso6BfDAwhOa/Y6+yiNaJkHzqI"
+    "eMhq+kWdFdm0nf8kuV72MncHia1XPlPI1kDlz1zW0jmvt7Fpo688gDuRq17NQjadLG2buvurhuUbVX+wPV4J/UzH9SM/9JzfxHUjMr2oaPZYTo"
+    "nRqTS7Grxr5LK9k0vX3oSW9vcs7tW7cGG5TSOwPxdS3xblVFhrLIXVRLiFgXJTtsypKqJSqZa8ENCy4zqPX68wFhf2XtHowShq6XiX57pPPQvU"
+    "FcUfIr7Inwri95lAHxED1QdExj3edbKbDb3XxVYsgcL4ITZf3Oi/j1tIgwwdTpcw34mAuNu0OLjOjyeCs8bN/e3nuwIy+EP9iRd9XxrjL8M0mu"
+    "BGzFcnkS0C3dQCQT/WdUJFGXDu5JIG+e+26dB3jP3IaklRBR1Y0CdYP9h//hBUU329McMX+wAxA3gcyKTnD605//jfiMugr88/eBLPKXSwMmiz"
+    "QYlviVCXL4UjCCNCfoxHxZ9eMwRSAmEbIB4AEnwTxaLKLg9HP8R1zB2wc73McFYPVQzrbg9CGCS8of/+rOPphTFpx+kuCy3NFU+ceC00/neIOb"
+    "jSa724MdWIrTe5WltVQlJgL+U46Detgp/VeTC54wWPU//SMgLnzLjUzXJ3h9U04ywg2XdyfV3fVY9pP/yHFQSTu9MqBUBCY47YUH4a4aC8CZNu"
+    "M0X03kcERVGW5ZDrbJDNbFDEOwaQGIJioLwHeReO7q7yJPY/iVAqkFp16KrDMfhmCeP1SPGRiuzWoZeBZTA1BLYmZYgyZn+w9/+W/+kzjHlBR6"
+    "HAHJ//T93wAzLsD8muSLXCSpuEgWeg08M/BdQOQ58JuH7gt3FoY6mnpITJ1dllRLPcrsjMIDH3oGO/1lLsYRqtAu/ertW7KrxrAweXNZKeXuEV"
+    "c3DRTal4NT9Qj44kA+XSholOofnH6VgfayAhaFFq+kqs6Di+KUqWwOix6FD3YW1e6lJEhmeD/+rUSqjDsiBx2/gEMRY57FAqg7RHhPVmBQj5NJ"
+    "0hFoRhexBXWVGhaok97lPOB1mjCx4HEUj85s+jk9kwch10QArb0dmb9YXc+BZcMGFCWZ88txnFrHqQnK16B1OVAerZaXXYxHRemLO3s/kuzLhV"
+    "DkJRhFyZ29H0ve6vQmDnT37JFz1A4erja+CE6/8PKUJmBnMq01yQQIjXjphyxbAXCY8iqr4/hgZ5VW6UobvMB8v//zL2cZFfGQNBEjoa0ytVno"
+    "k0HaDX/6/i+aSfTzfAJaJMghsUzGKFwjzbPZgk1YWC+JHGAdylWk2DhhIkED+nwe+XC6spPM+cXYEZ740z6gD+Ep32DEMBld9QFqdriMYruYlg"
+    "4L8B/+s1qzi1Ok+wu5B7+3wqmRpky6N+w/nLCP8JIE5kAabuQwFg/GJHlroriONT7G3caYGIVwV0W0FvH/YhCXcl2dV/e8wdgCZCVg/3A8hk3O"
+    "dckWc6Q3mIedZ+7MRz+zp/R1BHI61cnZmorXzeg//jszIw/5q+k9TsaXCd4/SyOiI4erbDARNOpYPOHPr+mXw+RJ9iGVupqcB2WUngZn5lsKzS"
+    "f5eEwMGsHh6qMYIIkACwMDXOVbYa2VPq8mWCcn9YqPIp7NtUv/38w0DAvUUymi8TiJLhI640RJrInRXaLN56A1S6+6WZ+D0USbMf+z/22dX836"
+    "9VHIlxHYOz/+dzGNCjoDFUngYL1OIah64pSdw7/OfGfgrIn4QVOovUNeSYnNliLh2C32VYJACgB69kQaRiwC6kdO62wuRH2NwAH2Uaz9XaB5jG"
+    "O8QElAmWPkVQ41kodEkM4EqkhRgBQAEl8uKIkAfshjarP7sAEnVvCNVuKqeedsTzwijSexcGKGT9zbMm3qaqLki3piWjEBDhmncTZGGlkP43xc"
+    "xHGG0SSDyFI/q9hWW01SveVlCtSAD+VvsE7/vZA/mnCUIGT9Fg3isfwNIP5EyB/NmLqyXairHloPRaU1Ag4B+iw70MFAKFemYeiX5U3nqurPrt"
+    "jUriiXja1zxA2sdy6XQFEdnMLRmlQEt33KtGaswLMJqsaCxUm3mJDyv8tjpX+5IsbJlXbljO1m4DTCDfwMLonJbFe1Z9Io9hf843cWBXidAtJL"
+    "gX4RJ4W7iRRdHQ3VLHF+xymteStAxRF1j4W3A8l0NmalFL4TKy1bQIRoowE5l2VAJhsAMt4YkKLafjBitwbC2ieTPBpUdsBq5KSQBqdfy5+i7u"
+    "L4jBr89P0fa5FYKIBCeK1Q4Zqghguwh6eKips06iW9avJgYDCosCk7EVPzqk/Vg9Of/vW/FepXdQ0ruoDJq0SDH6jzp+//F4zGMPU7Pjew0h9J"
+    "yUdqguVVkDzFObdKuJo+im94ZsRpioHrljjzcoAnSGKsCCLGxJtrlFKjCBsznW/pkI5x0KzlVm5ihHRZqWfn9MjRxnSxhKUl/wwT1g+B+5FagI"
+    "ZF3R/C1mJ9MOnhOVNmibDKM4yIRMEm5VTUJLuCA2O7S5L5rA7x0/kMZpCWftSlgzj4ubL5U0SGVuuU/rSHiKQ7YCtJfY4aiYTIfzcqFw1OMO7L"
+    "fwu9JA3S3qIRdxncKBU6gmtlQ8d4zqhqKEhXWdEztoqB2hVAqSSotBW0522agyJeVJzHmAXr2Ra+1GW2hWXWV3zVS94AlMqz9tE6h4YBfHzFTs"
+    "GHV1dc20iKR8/x8WyV8t1rrUo+OFV/CWCjqyhFwdHgZW+Cxful902htQYEXjszZIM/Tn/6+7+mS5Cup5OXGeM2vPIPUL9flKf3UF8rRZm/iDNx"
+    "IrL4pfjq8WfnMWoOYAFH82ULTwlSR7ikp+1wFpetgHoEbXFzI4LgWIJ5B0AkE3FyKib5eIUrgI0/TmP888PXn05aCV61AKOBNLEzMBNQvOLAqz"
+    "TlF3z9K35IqWjwRuoc8qU+Bp/neAccNvyExseXtLsR+wWATUgPNzToHd+7pxFSf0isQgpowdxK1ONhzNctWLBAVXINOuL5qkhbwQ7/7i6LOPzV"
+    "YvYBzf/knWswF/JJ/NXjT9GUA7yzskWv2rdB+znM9d50lTHPnRPGH1NFvhaqGaRiUPoHrx4HCwDfd1oqcECBPv47xJQq5vYltNEArBY8FRnVtd"
+    "uID0RAl5wCMRIBhnthyW7v3YuWr7Ox0BjCwkXzqIUZ3XmxzDsAoASD/ST43Y+fwELAw0WOrq8T3C0L8YK8Y7Rb0csoKcU0LseXFhxOcQFol/lk"
+    "JKFyzVGMIoLaMhLXwR90zx9/3H1CdDViiuyIQM64++T1IobHyHzThAly51fAUYLbjoyuTl4r0OLkBKji0ZfnTwKY+T87//ILWJoiyWbJ9HVLzw"
+    "JJ9/q2DSuyyibxFPjaBEPvtOQ8L7IW1JzUJEMctdUOAQeYY6uN1N4CONQvmbbe0g3zF21RXhb5SzpWtPEtBCmrMtLR+b0V1WfmUNNlhHuB5I8Z"
+    "LGCjEZcNmQqKGCQqqZwJ7Z3etThtgU7SESRWO8wZYmt3YiZ0JCx9COAYRWUsjwB2V9iztfcWrJ9elLaGUCFBaiv7yVFNU3rwBajP0JBfWpNQrd"
+    "yJlKhlpNE5W1y0VNY0wD47wbkGkxRoUWMHJKJMNJrDFBaZOzxFcr6KOyyW4mcin4ovKYk0xEgv8AjeDdm9LROxFEnPouYFC4CJBjIIjy2xGmuc"
+    "TVqEXolHhYZudxjhSaCQaMtOk1R1we5tVXVc7XFKC4M87SL/7rvojDRzjoBJfmfOrNL/lILZkgy0IyoLeJG/2mRGsJkSAh8jsNvkygAAe6ILmF"
+    "VA/nEp2hNjXpNfKBF5QU6VX7MT/dFZp+o3ChEG64OyCLH1Px898FLFKSgcVUTJWmxGlfZau3rw7LGnLKoGpmycdFYnLiAvdYJ2miJFQwbWS8mH"
+    "Vdon7hjeegmaGs6jV7+kZBFsSddlAntYuQxr9o7uLQUOrurO1ppOyHrdTkiLT+7uWAQ6g0qdtQzVQDhfT4Mv0IzBGmYLkJ3BRwn04bh7J/g8n4"
+    "Cii+Hn4FlbbrY1pL1h5WXQIaBqB0q3jdWtskXA3NfhjmJCoY/Mmvkxv07CNM5m5aWkoQ1ZgVkOjYTcLpoInn1JaexczEEfBzSjUGi/amS7IFOh"
+    "fUhnuqaNVLhDayhsHoKGc44W8InYO7ZWVC0TNbKwg8Wp8R15nNSczZ5quQH76iyTXp83WCF7gHEEGhNTTcZUUzLVTGyqmXuoxsd3aaUVzk8J9r"
+    "O2NW7T7Jnzqv/Kw6baSbKTuo/nqKt23M3knekdMG0N1dFqonH1rV7SRo7lNKswJj8fJCeYxQdtSRyorF+Hw7Dj3LA0GAb/32TTqv3j1FrU8Pkt"
+    "u+IdvmNlyjoQWTl/Yr9GHszhsR/+jqNtcCx++I3AGwDvcriB5B4zZKunQsd+ZmFlDxLYiFvrewEw6SH6CUFO26DMRukW0pZoS0C0pJ+BXAqjyQ"
+    "SUdZlvU2Om7gpYKovOZ3X7cL4Nd2LrzUZTGTSgzFOeQTVdh5R7cn7q1Qz0Jx3gQYgfu8BFkqDtV7x6YERSV+eV+t4BNKihAlsI+u4Yb26OEzp5"
+    "56sFfpgmYs1QwYBlIqsb1yzO4qIVjEGLfwGzQ9NFmWrOWsRUwatcK4rIL+UuITklC5wgSemmnpQDrQWB1UcvEgw+fmFOitOG3tGKSGU//hpdSY"
+    "mnqWfml1E2A84m2Ha41nzbhoSGtGdExbIsO0N1+MUvQBNexPH48vx1BsId1NoA1a2XlL8IlOu+A1UoA/HQUjJA/qtXXR0WG4tOdTmfgD3wBZi/"
+    "reCxRAbD6oCN1pxsLk2k0DFDeHWPfNszw1Jkw52mxpLYx5ZWHdiv6WM7l3kKhim2+3KxwKtKyB6ukpHJmsCI16Mzpyco+SsknprWbjeqUwSjqA"
+    "nCq/RbAxzr3eKHoPY/LMGggWMNO2EctgGZzwRF3q3K0RmKPntMZFH5B+O4eoLQh1lhQsHHy3i2ShRLVvA8PdWIJxX6NnppZTohoD5vtS3Spkbt"
+    "6ybjp7LY+GSGVgiwINlYQjhWol2dS0BvDSuy0W+v37EX8Ws4VLgw0u1oTRQmwA9DaMUi+WM8REHbGaF68vQB0KoDji2xqisWcjDiyB1L9VN/aw"
+    "uNhwPC/eHvKqT7w2868HDpBsH5Ica0xMNiskqyXD5h36aJtmOmAFhx8jUKiUoLBV557Ph3UvGQq/FIv+Uf0h0u+5f5Qj3mEX74TShkthqrxwUq"
+    "aVYKBTCM8eWP/5VcKpNkDGaoKEHNuExU4PyYq8T9+Lcimc/jCYbefIaoXsJHcPKj8esRLts8GRf5lD5uhSnIyBgwm03lyFIIHOgJM36AfVAGHd"
+    "q7lPHTEfMoIUSl+MS1SrJVHopPU+HKUcTu63z5QiQl8NMoQ0V5iteiQCFYpeLraBG/OhZWMF4GIDHXCH8uoxS/4bWaJAD9Mz7n6OvWvjqAD3Y5"
+    "2RyJSnLnQKDkCpyrBy8/Xy1j3/poiqXfazRSHWR1XCxYd0HxmVXVp2O6VE1NQg2NBolFgBkRKqhcy5zr2K0+ZvtrUrG57Py4jrWddqqKC4hWhv"
+    "KJZLJLrJNPOsrK0+DR9gfN8juyIyJ17wA6zopoPo9kxgRm9HTsyFGOGvCCdn6SeM7dscQvAZqDnQTbIGLKA8SZqzson9UAiF54GPZGYqkyPrE2"
+    "GeiMWYwl1NPkCm/tyhROtTx0rwL3CCgNyTlfIVWXEXDfmEiP0hf51q5vAVycMFoGeLMmkkay7FsCuxyZn4toFknjZwFa98u8mMA4Xz08I1FMnz"
+    "qAKYBugUjmdMLQhs5RXMBprGycXt+RCYvJOCCWjo0B5MRNUjLAuTF/ACPD0BEH99wR7MTzxGS60s6odx1xGS0vyVHGlm2Hbk+tFoAC7hH+sKH+"
+    "iTBJXSx9LwEJ3OhiljO3SJOLuAA4GTdUrnf53AWGyRRiuqKP70VNO9Xh0B3LedJ/oBf6ppe4UM6WCTq2mBxr0RzZIZ8bZuljkh3NI4k9HuO7Ch"
+    "fElJ6LAlgTNKQDt1pGgAxMETPf0V6zmwQ0+rM28xbb3gOVtEOnol0XpdS44kZK0dvMLkPOkWB0KGTgmM6xx9StKq1oRSgLmtvbqF0OWExbw0jC"
+    "ahtLFLEIo/E4XyxQXGkXjAceiSw+8jLLXMIDKaPzsKMCZRpsDHAOpDoUoZmdhzghgqhl7NV9o5rlE4rjHCRufBd6z8+omcCSPyug0gnKGdhWxl"
+    "PQRSzR74GwzVYlqC7vXFvAb5/X3AE+R1bTyvwuanARuxccJHAltGgF0syxIj4yTIlVggGyqAzVYQSFuEA2mq6yWS6uTIP6GilqmfHYVd1aoiTx"
+    "UbvMV1c0BO67Rn1ldTsmPb0V7ESLZIf7dBmwhU1lbbiZWsR7a1aPt0Gyi28tdiEBfwBb62EmdM5xEc1WemDcPpdQRh7fvA9ao6de6rTVda7me/"
+    "pg6oNKbbdbbg2vq4bQeFXWk6FXjjeHBdtr157b1KZtcTPZ2/UrSWUj+ZBiQJuxKrtTnV89Um+N/mKs/qaudADpMpBuwdpXItULOIOhV7vCPhRG"
+    "oktNmG8qRVzCIi6xpGFyjJlDlNxRqEsCfBFKGQCNhGPQOuH1Ng+A9T99ZgIH+oUKGqyftOQZPq1PxwNQPQBeQgnvugKKNMI64uyyoCCL+BDUlT"
+    "FexCh97NgoymYs0JY1cv7gxoYel7rXHdPmoJceK7SDNjqxAa3J6mFUadNKIzZjYPPtDh7ffku6Gg1odq1/fJtMRhaGyeS2iiAodivUpKs4Pubn"
+    "9vTpwXbYyU5vgJ292rgqHYVA+9hLbnZQx6LqSBFWdX6G4jx0qWatem/JC2Uva9bruINqXudndms3xAlWR74NQ1Md6szsCb4RszS/QDtgYd0zrP"
+    "CHcqbUQgL2repi6YW+UZAFlDOV9wFC8qc/+6v/8z//CIShfnr7XMg62OL5oyIGhsMvtRccoyVnZZG+/zAt3z8PbjmwHqXLJCJPxILYBvlY6XMY"
+    "6t4SUgqAS8mMzIB46AKO9C6DNhhDa2CX7JEIKdeWbwgLKjWAeff4yWS0GZC54nPZ9nkDEyW/QLSVK9cKCubzCxkUHONsI5jtMuhYPzBZOldPlp"
+    "fJtNLgKnhWYXJUVVMr6Zr8aaiwiMnf2yIAAAfXOGibxwASnsKi2w9pWHh8Tv/aLxR25/yHebXzzfutp1H3u2ftd3Y6rXln3D45Dd4P3h+HZf4V"
+    "VtE8AxOo1W47jtAZlv65SLLIeFMI67aakxvdU5mpCoRqtNXJTfi6f5cIuSspHFmWjcqI8ajwKtp1RfhycA8/0q6qGr9VL+yhMLKlfKTy/Z0T0k"
+    "EV1cHNXAr4hOVcjL46WEV4cYgNp0YMtObvFfIZVnDCPz6Kp9EqLVtO7FkzLA3CeIcFZqkpygHl17wH0vgsf6lIw8AD0ngaSJcQ0BqTqKLJeVxG"
+    "wbMwycbpahIvWzRsuy2TiwwQHTCBtciv4kYPt70AGChdxbWZAdehxVEKkusGx4P1z+PXbW4WInuVp63taw6zqbXGGXob06RrzXkpvB1wdWrtXy"
+    "aZ3dp6xYtnXr3JSWFwv8qTrAUHvn1rEg/UH3or1kUaGvfBiSDYJ1BRf4P80+3rQlc1db0isGXbyFvZ3ufrqPkiHX+HGc44YVQPS9Ki3QRtZNF3"
+    "w/Prw5LP4R/+8i//WpwrZyd3Gkk/Z452KcKSP28xnV0+YifEt+wiKZNb6ZUQ6gE2tfy2yqunuptX3+pXeNx//HuZjBvcypZJ9i077eC1LmyDPv"
+    "I0ukK/7CSnkD72Cm5DjmEAy8nHWBrxIvFKZL2YfAmFl9RlujLbXLuB9VpbyUa6tytv1MUFT7utRA736yoUuhYKBgd3W81QPudPAw2AVCYmIGQx"
+    "GQrP1N3fI2mC5iVeXEXFu4gZR1CWdjh+UsSWHxynhrdGhQwTo06VUU1L1MtiuYFox67kDf9Jo4s83MQtThfKpV9ckIlLTlY2cmtu8WPtOe+wky"
+    "lhD3rNWb7GdYXMwiKfjYxFKxdXnquOPDxWFgDl5T592sfviQSfydPYR/pX64t/94fYM3jWeTpwGg7w5fsciNjRcQinw67TYdfwnEqr/V5Tq/0e"
+    "t3pWy3xr0CyrKQ6SWyleg1J/d0MV7g2VOEqr8R0okE61vfCwqBEJmFs7gU5RgF+/Uxpe7eypbo4eqFg3X8j5lsNcv/iFqD0MOa625hXmqgcc9g"
+    "CqvUMGyLtC1H+kOHQd6K3vjXObggJhAVDeunbEqJuspCjDWxQRBWNqdjm/k0lzAu+lSAuAk5xV+TcNYUvi4I5dA7fLcP2C2xrHk+DIbV33K1DS"
+    "NoqCbF9XFKxr9u1K+qShWRNsqIOhTX9YDfS9c10BEYLNPLuMgf/e/vin9beYNIPvQh1FjdKmG4nNIhhvKK5JU5rPDOOEH+GyGEPz57RhBhdzHW"
+    "+DG0i/KOH1RzBKmOUvW+3b5zZ8mBTym3UXI48ZEZWk/vtY4JBy1Hu9+85LLm34mCobYgOqoqlZWGVfoJtHtmwjV9blKTXcwLTWlrKA1vLcuxKF"
+    "fEZzRvy2Tq+uE89O5jHBiqgoI0+wonLx00yBe2yHIPe5G0Nu1z6u7lpTvnjDoQvO+AawFfiVvveOFXinl0xsofjMiarXXPesq62Jz69RXqR/GG"
+    "/FNvqhfQtt9Xszh7R3uStLZg3iyEg7psM9HCa7WkyUdeSU3KvHqNGDCk2hA4czqPhTrRW83oZnc/M6y3bzH2RxClfyTdFheQI6X2CpJUHfpKig"
+    "Phag1Zvm0QReDcRH6sez2i0h+N/TQKkt0HhXfK1+IBhbbcbrBHugXttPGgAWCQWQoMNQPJZ/P3vmJjtiUPUTvPp8QlMKYakmn2KB3VbrKYZBnh"
+    "Fd0NUY1Phw7UNoaOWX60eo4JgflkoTBZ6AzSe8gP6NQlQqRRiNQk5o5sXHEV5dJCRtTRyMjLbr2bJSrng8Ge9pJeKBvQIfcMYB26ZtUIsaNGAz"
+    "R/J8sesbpojvEOSgTYO57HkKrASYs1YwMTOPUw5cLNb09fREBNb3lbezXQ0Y115RPeWTaPVX/+UeDdWpwpLopnvjJvI9+IZdVISAAcI7bnbaN9"
+    "Q0O4gLLHW7ikjx9O8IbGhPT3skWpgUL6OIodOfKHU1v4gL7FN9bx+tkXg67IhhryOOBvD/Bx0BasSzp59H5SUqFy2zFx3Raz+zhJOep9Q2Xko9"
+    "xEbkfRHcN25vXD2z/ro/SDV3b6hhw75JSaanwLRrlHu6+A6kXmlgllIzMDzcmyygtVofiOei9c51tfnt/fZzPmIeUbfmeNXua5H49IQ7+XkD3Q"
+    "nV8S6LVTXbOmCIgwa2zVk9SgTXe3ELY/Io4RS/L41D0LuvqClacoBTaMHCwVzHEWaZCbyNfh6Xq0UYv4pNJi8V7AvFozwRVHwOv0b/oswXHZHh"
+    "ByZj8S8/faT//vDhE/23zFFbl0LlyIO3nmoZ0FFbabn1jTi5a6JOLVzKUkIvI9svyqulMont3OklZguTIwFjjTj5dbhL9QKG+FYKz+3wynXqo2"
+    "AwoRS8qjAWJwsuoyLNjylHWVVAAu1wDIoirjGnglPu81qFUM2rfgKcEfPCSX2gd9vG/qmThUCVpOm9bzGp5mhGkdc7VvL5R6apQv2da4Sh1uhW"
+    "PcCsEWZdtyqPzdUedZpnzoGL2OSwuunt6buUxHr+y4fdwXBfXAGRx1ZKawhq2KSIEinosAzNVZR9J0exnJRAcaj+N9vNCr/qZj1X9COi6myfm1"
+    "wS2WY9y9Ktfi7HcvdHNfDZTf6dxFlY1SG8O2TRRWildaMLGb8GMFbJtnGKlWiSKSyqunhgMzy90d5TXQnnf0XGxnb3svRlk1rAQb9xiqzZN+np"
+    "9ZYxBNWtW4Hq5iYoHlNFyqrE5WEsOgAtu2/JBFROt30rDpbUviRMqHf0ADVVRXapO+C42ZrbF7oynVvgQlWos7eVrEn1RkYsv8lI2zBQahioVz"
+    "pIT4l6D9XHKT7Bz03IQikaNhjGMNMn+QLvULoPuRZCtSYGjEdFMWQoHeuxJec6+RpnthiDZqQvgtjFHkmLQw8nNCB/K0bsqrdEkIzhPd5uxfdO"
+    "EhC+VzdSoE1TmUBqp2Yz0ukMdvHde7eqVhIYX8mHRXy1bhawJRbaMoNdIrk5UhugZOqJLLFUV7miy3R3VRQhGI71EY3xFoC0PmQ1EdkKNBr+i6"
+    "5fnlQvYEri3NkRn0fFmIq5ylgaNKGbVwssKJbN5E2b1nDZ5hte8VWMziKwe4pYwcAbGosV8L0oxduF5IuQ9XGmgOsSBdAKlCC614CriPGzUBJ2"
+    "/dKhRJxvX0oiV8kUt/ecm6hfx2P6wjxVcXJnqErlWM3azXc9ZQszKMKrFf3T+UVnl0k6KeKsdVdBmLZbdAejm5ICdeowbkW1DJf8jYjo3YZzXr"
+    "w+j9N4XObFwxTYiPwGmvwMVaf6fXZAV3kfdOTs9J4d5DI368t8Nksx/4qt8I5ugkU3YWIhZ5WeaNTa3vI1XD0MpanzWFUrl2RnrS3gaJDg1BhA"
+    "ApchtwqH+IEhHKtYL84WiK11LTODzom/jTiy5qMjCw1ZcbJdrblkM76nEotnpCyo2pSBJJZ6ycsqsCoLWgNPhl1Uxbb23XxCN63QrrO+XD5BL6"
+    "4seiTtB8c+IL8+nY5plGIxKUPBspkpGFWpLcclsyw/50eRft7kOzWeU9lYdvN5UJVDB787wufe98ETRZ0KULxM9D0efxfJNtxNk+qjCyZcrmRN"
+    "f3LE/St2xMkkU/LHuc2d4nFCou45e9Lq7Ii3/MO1nf7V8nMBfp0t0IrJ9dq2mSrWcXtPuzJoROPOUD5ZMo7X0Ihc1PVUhIdQXc0on4CIyFdla5"
+    "0B1xH9Qa+n1RKnml8QWFXjyplNXw15wsqHbIoUfpjnaRxlLe6uPjf3LYseqrNYrb4hD1b9C0Ht2vKagT6Q22IVApSppjRsoaonfqsQAGmN/qs1"
+    "r6lanLf2otyJxsKMa6CamxaeIixmx+zyIehdbFusVH/yqcr3aGPU22O3MRVP3qSDLIzjOTVk1+JdV+7HP/O23c97tJ3muFGfMCBO5n7y5SPatO"
+    "bvYAWGsPDuyknt+uLNDRMfaSbyezRVHCoXDRENfY8Qx7ev+fFL+msSaYse3cd4g8v+zk2gpYD5xNYGI1MgcGwPH9S/yxVYU1IfYPCurKoXAID7"
+    "iDBqVqVGV2aQaGD2RxXuAGf/DPnTDAak5+Mn7hj2txbWDXSPHcPOYBPT95501dtEdM/4k4OHM/KQyTeh4BTon77/c1/d2p++/wtyt8kCBbBIYW"
+    "DHAzyiE5hE/antxHLibB8Y9w13124rDxDt17F9HyO+VmSZPXTPQV+yZi8IyI6rVZ6Ez53RR/ou4Cp7V/pD9MUX62MW0TYfs5DWPR5xVZCyppyH"
+    "YeirahiOZQMFwSlU7CUKbTTz9TObONSrp76Goiv6zyzq1GWTOVUYK2Ec3zMWHrEYunEGDKbKokAmKallU6WahP5WR9uuIeWCNE31Zzk2am1nBm"
+    "3S3qjkVuO3nHMMs7FnZ/qqD2c097XbSnvF01gDvmcnSqlFNakCFhunMqIybYEaw7l555qSkijQB5Iyve3KJxevS7pGRAVC2UrBLpg7Z+CgsK5X"
+    "UZaC2lte2XQ+Vspqrch6+/9hulJ1PL/08GV5eVK7ts/n0kg4ld7rKlYQ+NFtsHe0t7QO+Q6jUSrIb3Hum2fPTrAi0lo0HLMWMVFAm+w0+fnypT"
+    "HWONNyjRXIngPpdCDTTjq+HjsVHr7mzTqRdcrCcypT9jge57OMvnWM51K+exlfvEjKWgvlUWsqRKe0fXQMoW81ziaq4I3gUljS6nQqTzg1yat1"
+    "77QVyh0rldvYtjAlyZ+4RRFVvXINlW8k4RKHggsiJil9aI2+YiJytz7iSJcPcqsLoYKhigV1VLUg4ubaVM5y4EBpYjxOqtSW8bPSA/feUai6Ac"
+    "V88clH9p22p9+seru9Xhf/2Z8+25lh6UgmDavRH0bd73rdI8HvhXMpbvm+fqjqgDnuKSnNcSG++rRlOR9pfcja1t9vUyY2PmhTA58/SRpJ9cKK"
+    "lg2nKmKiYaDrXGr/UmlxzEo9yA1H0bYiK4uysqLrUMMilcbhxC3bskeF+ekxXIdkpRinnMyTWiVNBG/Xv6wX13SH+1m1PC2PiU6eZx7IpScVRi"
+    "q9/NrxD/68YpQKSsPqvUmBTV5xm2TlrbBzBbUlHc+SJE6Ic7CP1WIAupi6h9dExt6vngf3tNDtX+tMl8Xr63veapG4Vq119SLt+4LrSkfKlL6C"
+    "8+Cw0P252/orVJmxgyrKh7EYbA6SOcO8xCApu58+CczzglXNvgEPZIt8tYrHLC6/zsH6XNqoSBaIELBbOE2w5GGLc9hOOc2LRga9SP+oMDy831"
+    "Mufz8pL1uAnVTs5Uzj+TzJOGlfDUWZf2oEDkHE6TK6QVpFlfYGmo3jm2k8iYE+o5tZsoJ+N4sIeDc8Bd4a30zAeo12khAXiUCFaP20reW6wqmi"
+    "5NEYwCYqFJ72yGnLIqu+Y/A7etEiOKxD8NcLvgX9Yec9LA+ny8JdsTzWkRUMHFeTRN7bYZKvfD7CW4TxyyKZUYTfYt2qCGSDODJdEFWvCH3+w9"
+    "+9c+02luLj9offkMpmxzUCU+Syfn74fOx8c9HCUoM3nJRQYriC/y6Tm4sIC0R9c7HDu8N0LBkTfxzCTbXG77Aozl1lBgFd2+P2ZT6ikWKBN8XY"
+    "m0OV9C+k/RI69XuhL0DWfUFX2KivG2KQc1XFFG8wpwoUogT/wHuqm09Tf76meapMLqph6bgYanMTj8XHVtv1+EvL+0Y5nW6WCapkaX5zFYmLGO"
+    "SGfx6q5rsODyAjtB9oI1aX86xNizxb74KlkLkOHpOYXsRWpXY5vy172be1b5u2QOWxNO6AqiCvfIR5ddVrDSg1h66+2a0baIjs4ht5P+gGiA/0"
+    "oHFCl1aLf6QdkEhtuQO+XhvtgLoBe+cOyIZ4bBGPy1xganJOHDtq2hXTqXkjqmVXb+qlIjc80BvcGRyJ3Y6uytYfrr062MgVaheNzWVLORl0Pf"
+    "LVTLqfqO5N7novPdfWzg+Vy578ekXhkkTCDsVH+KHwnIunsPs6JZCelfbUuL3ha8jmwYZLvebC8zbLBlCWsN4qC0QuDEyrylub+jbMlC9AvWc2"
+    "94Y/DWk92XCi9XtRjfMzV7YSGaWTN4Ho9pD6yrfnBlBttk2QGmYrr1PZ01V3r99gxp6LVhtMmXuhmYCal0Sb8K1PSrVtnI6exjSHVu9hTkYxB1"
+    "rlK1n6wYYT8t1l2mBG1A19CXDE3rVLPHNggXGBwyYwa3QiqxBVfHhrdtYGr6ihArlhff6Q4gbO5CmivKNu49+oBJfkBrOvfMtkvnpzRpHLXFlw"
+    "xrMhhyGHiFPivF5pzkmtUIEUSxxalUHXvTTF6tp2tbpqNbgTMzYbLgu+plTVxRdcy41i79ZMEbbnypRT2GsTuCaTvQLcHsxu1ADHuhisi/JFa3"
+    "SHR3oh8KSB8rukuBiWa3hXlW7WNdBMUT6qWYiUCSayijnVVQwX+DZwNlM3ti5013BQnz9UdajfuXZr992qkxX5Dy4pCXi4njtHc1OA+ktGz71n"
+    "06TC3rCXLXyvtRjfoCRfgRXfvlmMgX3hm22Zl/0Zm0oyk+dQ3aWAntU+Or+G3+X8AYmS3GMPa19yquktXpAOj+MpShZnUYxnQbnS6A1/1/4GeR"
+    "KuaQOra9+oF17N3cPuKYhqVzLh2t+ydIddW77Oy9+gr1feIhyr4upvbY8rn4XzHgdeV3QG1r5sV9vgOjx3UxUos6n2hQGPFeT/fp3ItWVDTIji"
+    "hOsJxWtgXWINe8oyEI8QyW2/ILH+iw4U1bA+6cD4WZZadfjqh1c6ojJuR61mR9lNHVbtc+1VCGWSYcVxZScRcYihwXvk/SSUWUt0t2KbN/sOj+"
+    "WU827KWnK2sobIRGKTB6UB3o7PnS9X/PT93+hS7BcJmD4rKnWNhXacHUFv96OG/vylKgsKXiLRNcmk39n7HVX5kVlpcrJ7vcvfK5DfbO3gZ1nX"
+    "2NNUCatIxvHVyiJsVRhEanQ8WNUlabWw3KCy8HIDl5OvZdIkhzrIac/fFzGXcSjRMlBOUr6KxhHWkb5ymcvvCOGqqWr+VHgcIxNyLrd0JSp9bU"
+    "WYvLFH++aS8WfatyYkzb7xd6HqIdH4pTd+62vu8e9XGqjPn1DRED2pSiMqVJrMH8fLVVourczNSrt59Oqh/rhRvFQBBAy0yoWupRDzW97e83gG"
+    "i155XRkCiRmYjfq0UQOFPklUwIYOWu1TdvqU1KAXNEdPkUlEE07cdwmHylWqAT7m63PWQyy6hS9MscqQ4VJpgmOBd+ad50uZGQSv3n+/Vm0AW0"
+    "R22UrZ6WnyzLp4rNuFyfITxKitEHv/xAB52nsGllCU8bfHj+9ZV/L17O5qf2tllPqCAi05LpxSBbNdCQ34Tw3NY2qHEsgqdGnHWp4KSZl84q24"
+    "lqixqKkJffBsb720QlTrIZU6NRvMeE9V8re8cERf68gwVQd0z5fxJDB3iXLra0cZ5lrmlDFDNo37LSR2rZEhvCTFg4rfyXVQHwnRn+noKJV4LS"
+    "/UnxKhL32M424FyU/Nl0EuIxX2yD3fELmSBWbMvcPEuMzomqSax5aI0deVQPNc4AdSECXzvROUDaX0qOc1SWGhkuJNpOk0ibccO8u7zLkDmWt7"
+    "icmOXFCefcrCH49XkgiWNMnwI3Bm+jb4uHyZFy/kOptvrSTrPtDCd+hxmpNYf778LpFnVvMiB0WOtlaJOlmkuqRgl2c2v14RNMzwVPPSmaq3DR"
+    "qEIv+nkp/RgXlmnBqBK9/kpFbw2/om+2Zy3H9ws0nl23gerdLDeuhR5XS3GxmOgkMf5snlJxOUEPKuJR5haw3V9yCBOVcuSTuqhlZ7K/MkQdmS"
+    "iWVar73XHM7B77Hjt5Enst6mw1+2XHePii9NRvVdJPlBX7x9cIKnxc6WWKe1mv5KVdVw2q5oaU3MM/VZd3kPyad1OtdJXIVTf+wWVllD9+jS0s"
+    "UBa74WWMXM0Nip1AFavTVX/DCrOOriJj2zrvPpj0WTWqR+3XlN2razdCf7gh+592SCMFd8NemJ2wCX9wANNKxzH9N95p8Bx2Sebf6FWzcx+s2q"
+    "iqmdvldLnd6yJlzFdWLQs9OrfxuVz+pZrj+/vJ5CFaMhbwLUXxLPJrYNoW6Va6uHMCnp21WdUN00IJOfvmVpEtmtMun1xExsVX2olr5clE2TYt"
+    "7iMtL6Hof+kNYH4lFeYh2QIiHGzt+4T79ZDXr9I6eADl6guF4TLMWvtIEUQ1+5Zk8X+eQ1WIiA4i+ffP4ZWkEPFoIys0++CeDE5cXo7ek0Phrv"
+    "HYMcKbvTaJ6kr0dLsCm6S4xXHy9grkk2Gw1gn74JTiX6MjoqHqFmodOfSMNFN9tlPInCBzuLU6xKdmsdakz82ZIIqY+1l/r+wLZ1ZmQ/TGl6I0"
+    "eUnU3nCAmbOD703WxtRhVkQXO5b7pLWi1yBuj7pFoISGamoEpoi1CEv07kAcidHSBDq3zASGDyuIwmgxK7KvAAYwTSxgal+/LHv5clbGKEYtfu"
+    "AusBP8aD6v4EmHxc4Dc5Tb0BGmEox0jCey2TpplgXZZkHCFOdk6zrNS41tPnYGhd+/E3sO4rj7SIV5dPz6jaPMcDt6o4RSmG1WuzUnfaePNa7Z"
+    "PT69t2KL1dLWdVWJGjGnF4p/O2jfrmgx32BJzCX3jy8d/Lcp6e3vu/1U3mWQ=="
 )
 
 def _leggi_risorsa(nome: str) -> bytes:
@@ -664,6 +667,7 @@ def _registra_errore_voce(messaggio: str, dettaglio: str = "") -> None:
 
 
 COMANDI_VOCE = ["controlla il pc", "stato pc", "scegli cartella", "approva",
+                "attiva controllo completo", "disattiva controllo",
                 "rifiuta", "stop", "fermati", "riattiva", "riprendi",
                 "screenshot", "fai uno screenshot", "apri programma", "aiuto"]
 
@@ -685,7 +689,37 @@ def _livello_rms(dati: bytes) -> float:
     campioni = struct.unpack("<%dh" % (len(dati)//2), dati[:len(dati)//2*2])
     return (sum(x*x for x in campioni) / len(campioni)) ** 0.5
 
-def ascolta_voce_vosk(timeout_secondi: int = 15) -> str:
+# --- Tasto globale push-to-talk (0.8.0) ---
+# Predefinita scelta da Marco Ctrl+Alt+S: niente tasti singoli
+# che rubano scrittura. Configurabile; se Windows la rifiuta (conflitto con
+# altra app) S.R.E. lo dice e Marco ne sceglie un'altra.
+TASTO_GLOBALE_PREDEFINITO = "ctrl+alt+s"
+_MODIFICATORI_HOTKEY = {"ctrl": 0x0002, "alt": 0x0001, "shift": 0x0004, "win": 0x0008}
+_TASTI_HOTKEY = {"spazio": 0x20, **{c: ord(c.upper()) for c in "abcdefghijklmnopqrstuvwxyz0123456789"},
+                 **{f"f{i}": 0x6F + i for i in range(1, 13)}}
+
+def valida_tasto_globale(combinazione: str) -> tuple[str, int, int]:
+    parti = [x.strip().lower() for x in str(combinazione).split("+") if x.strip()]
+    if len(parti) < 2 or len(parti) > 4:
+        raise ValueError("Combinazione non valida: servono almeno un modificatore e un tasto, es. Ctrl+Alt+Spazio.")
+    modificatori, tasto = parti[:-1], parti[-1]
+    if any(m not in _MODIFICATORI_HOTKEY for m in modificatori) or len(set(modificatori)) != len(modificatori):
+        raise ValueError("Modificatori validi: Ctrl, Alt, Shift, Win.")
+    if tasto not in _TASTI_HOTKEY:
+        raise ValueError("Tasto finale valido: Spazio, una lettera, un numero o F1-F12.")
+    if modificatori == ["shift"]:
+        raise ValueError("Solo Shift ruberebbe la scrittura: aggiungi Ctrl o Alt.")
+    maschera = 0
+    for m in modificatori:
+        maschera |= _MODIFICATORI_HOTKEY[m]
+    return "+".join(modificatori + [tasto]), maschera, _TASTI_HOTKEY[tasto]
+
+def etichetta_tasto_globale(combinazione: str) -> str:
+    nomi = {"ctrl": "Ctrl", "alt": "Alt", "shift": "Shift", "win": "Win", "spazio": "Spazio"}
+    return "+".join(nomi.get(x, x.upper()) for x in combinazione.split("+"))
+
+
+def ascolta_voce_vosk(timeout_secondi: int = 15, annulla=None) -> str:
     """Vosk italiano offline + cattura winmm: niente System.Speech legacy.
 
     Causa probabile 0.7.6: nessun bip udibile ([Console]::Beep in processo
@@ -742,6 +776,8 @@ def ascolta_voce_vosk(timeout_secondi: int = 15) -> str:
             pass
         winmm.waveInStart(handle)
         while time.monotonic() - inizio < timeout_secondi:
+            if annulla is not None and annulla.is_set():
+                break
             fatto = False
             for dati, hdr in buffers:
                 if hdr.dwFlags & 0x1:  # WHDR_DONE
@@ -866,6 +902,482 @@ def ascolta_voce_windows(timeout_secondi: int = 15) -> str:
     raise RuntimeError("Voce Windows non riuscita, ma S.R.E. resta aperta. Riprova o scrivi il comando; l'errore è nel Registro.")
 
 
+# --- Controllo completo supervisionato (0.8.0) ---
+# Marco ha approvato pieno controllo anche dentro le app. Resta strutturato:
+# niente shell libera, sessione temporanea a livelli attivata localmente,
+# STOP immediato, registro, conferma separata per azioni sensibili.
+LIVELLI_AZIONE_CONTROLLO = {
+    "elenca_finestre": 1, "finestra_primo_piano": 1, "finestra_minimizza": 1,
+    "finestra_massimizza": 1, "finestra_ripristina": 1, "finestra_sposta": 1,
+    "finestra_ridimensiona": 1, "finestra_aggancia": 1, "finestra_chiudi": 1,
+    "apri_programma": 1,
+    "mouse_muovi": 2, "mouse_clic": 2, "mouse_doppio_clic": 2,
+    "mouse_clic_destro": 2, "mouse_scorri": 2, "mouse_trascina": 2,
+    "scrivi_testo": 2, "tasto": 2, "scorciatoia": 2, "attesa": 2,
+    "screenshot_verifica": 2,
+    "file_cerca": 3, "file_apri": 3, "file_copia": 3, "file_sposta": 3,
+    "file_rinomina": 3, "file_crea_cartella": 3, "file_cestina": 3,
+}
+MAX_AZIONI_PIANO = 60
+PAROLE_SENSIBILI = (
+    "invia", "manda", "elimina", "cancella", "installa", "paga", "pagamento",
+    "acquista", "compra", "password", "codice di verifica", "otp", "accedi",
+    "autorizza", "uac", "formatta", "svuota cestino", "disinstalla",
+)
+TASTI_CONSENTITI = {
+    "invio": 0x0D, "esc": 0x1B, "tab": 0x09, "spazio": 0x20,
+    "backspace": 0x08, "canc": 0x2E, "su": 0x26, "giu": 0x28,
+    "sinistra": 0x25, "destra": 0x27, "inizio": 0x24, "fine": 0x23,
+    "pag_su": 0x21, "pag_giu": 0x22, "f5": 0x74,
+}
+SCORCIATOIE_CONSENTITE = {
+    "ctrl+c", "ctrl+v", "ctrl+x", "ctrl+z", "ctrl+y", "ctrl+a", "ctrl+s",
+    "ctrl+f", "ctrl+t", "ctrl+w", "ctrl+tab", "ctrl+shift+tab",
+    "alt+tab", "win+d", "win+e", "win+l",
+}
+
+def _testo_sensibile(testo: str) -> bool:
+    basso = " " + re.sub(r"[^a-z0-9 ]", " ", str(testo).lower()) + " "
+    return any(f" {parola} " in basso or parola in basso for parola in PAROLE_SENSIBILI)
+
+def valida_piano_controllo(azioni, programmi_id=(), cartella_autorizzata=None) -> tuple[list[dict], int, list[str]]:
+    """Valida un piano strutturato Sara. Ritorna (azioni, livello, motivi_conferma).
+
+    Nessun percorso libero: programmi solo per id consentito, file solo
+    relativi alla cartella autorizzata da Marco. Le azioni sensibili non
+    sono vietate in assoluto: richiedono conferma separata di Marco.
+    """
+    if not isinstance(azioni, list) or not azioni or len(azioni) > MAX_AZIONI_PIANO:
+        raise ValueError(f"Piano controllo non valido: servono da 1 a {MAX_AZIONI_PIANO} azioni.")
+    pulite, livello, motivi = [], 0, []
+    for grezza in azioni:
+        if not isinstance(grezza, dict):
+            raise ValueError("Azione controllo non valida.")
+        tipo = str(grezza.get("tipo", ""))
+        if tipo not in LIVELLI_AZIONE_CONTROLLO:
+            raise ValueError(f"Azione controllo non consentita: {tipo or 'vuota'}.")
+        azione = {"tipo": tipo}
+        livello = max(livello, LIVELLI_AZIONE_CONTROLLO[tipo])
+        etichetta = str(grezza.get("etichetta", ""))[:120]
+        if etichetta:
+            azione["etichetta"] = etichetta
+        if grezza.get("conferma_richiesta") is True:
+            motivi.append(etichetta or tipo)
+        if etichetta and _testo_sensibile(etichetta):
+            motivi.append(f"azione sensibile: {etichetta}")
+        if tipo.startswith("finestra_") and tipo != "finestra_chiudi" or tipo == "finestra_chiudi":
+            titolo = str(grezza.get("titolo", ""))[:160].strip()
+            if not titolo:
+                raise ValueError("Per le finestre serve il titolo (o parte del titolo).")
+            azione["titolo"] = titolo
+        if tipo in ("finestra_sposta", "finestra_ridimensiona"):
+            for campo in ("x", "y", "larghezza", "altezza"):
+                if campo in grezza:
+                    valore = int(grezza[campo])
+                    if not -10000 <= valore <= 10000:
+                        raise ValueError("Coordinate finestra fuori intervallo.")
+                    azione[campo] = valore
+        if tipo == "finestra_aggancia":
+            lato = str(grezza.get("lato", ""))
+            if lato not in ("sinistra", "destra", "centro", "pieno"):
+                raise ValueError("Aggancio finestra: lato non valido.")
+            azione["lato"] = lato
+        if tipo == "finestra_chiudi":
+            motivi.append("chiusura finestra (può chiedere di salvare)")
+        if tipo == "apri_programma":
+            pid = str(grezza.get("programma_id", ""))
+            if pid not in set(programmi_id):
+                raise ValueError("Programma non presente nell'elenco consentito da Marco.")
+            azione["programma_id"] = pid
+        if tipo.startswith("mouse_"):
+            for campo in ("x_percento", "y_percento", "x2_percento", "y2_percento"):
+                if campo in grezza:
+                    valore = float(grezza[campo])
+                    if not 0 <= valore <= 100:
+                        raise ValueError("Coordinate mouse: percentuali 0-100.")
+                    azione[campo] = valore
+            if tipo != "mouse_scorri" and ("x_percento" not in azione or "y_percento" not in azione):
+                raise ValueError("Azione mouse senza coordinate percentuali.")
+            if tipo == "mouse_trascina" and ("x2_percento" not in azione or "y2_percento" not in azione):
+                raise ValueError("Trascinamento senza punto di arrivo.")
+            if tipo == "mouse_scorri":
+                azione["righe"] = max(-30, min(30, int(grezza.get("righe", -5))))
+        if tipo == "scrivi_testo":
+            testo = str(grezza.get("testo", ""))
+            if not testo or len(testo) > 2000:
+                raise ValueError("Testo da scrivere vuoto o troppo lungo (max 2000).")
+            if _testo_sensibile(str(grezza.get("scopo", ""))):
+                raise ValueError("S.R.E. non scrive password, codici o dati di pagamento.")
+            azione["testo"] = testo
+        if tipo == "tasto":
+            tasto = str(grezza.get("tasto", "")).lower()
+            if tasto not in TASTI_CONSENTITI:
+                raise ValueError(f"Tasto non consentito: {tasto}.")
+            azione["tasto"] = tasto
+            if tasto == "invio" and _testo_sensibile(str(grezza.get("scopo", "")) + " " + etichetta):
+                motivi.append("invio/conferma con tasto Invio")
+        if tipo == "scorciatoia":
+            combo = str(grezza.get("combinazione", "")).lower().replace(" ", "")
+            if combo not in SCORCIATOIE_CONSENTITE:
+                raise ValueError(f"Scorciatoia non consentita: {combo}.")
+            azione["combinazione"] = combo
+            if combo in ("ctrl+w", "win+l"):
+                motivi.append(f"scorciatoia {combo}")
+        if tipo == "attesa":
+            azione["millisecondi"] = max(100, min(10000, int(grezza.get("millisecondi", 500))))
+        if tipo.startswith("file_"):
+            if not cartella_autorizzata:
+                raise ValueError("Nessuna cartella autorizzata per i file: sceglila nei Permessi.")
+            for campo in ("percorso", "destinazione", "nuovo_nome", "cerca"):
+                if campo in grezza:
+                    valore = str(grezza[campo])[:300].strip()
+                    if campo in ("percorso", "destinazione"):
+                        if Path(valore).is_absolute() or ".." in Path(valore).parts:
+                            raise ValueError("File: solo percorsi relativi dentro la cartella autorizzata.")
+                    if campo == "nuovo_nome" and ("/" in valore or "\\" in valore or valore in ("", ".", "..")):
+                        raise ValueError("Nuovo nome file non valido.")
+                    azione[campo] = valore
+            if tipo in ("file_apri", "file_copia", "file_sposta", "file_rinomina", "file_cestina") and not azione.get("percorso"):
+                raise ValueError("Azione file senza percorso.")
+            if tipo in ("file_copia", "file_sposta") and not azione.get("destinazione"):
+                raise ValueError("Copia/spostamento senza destinazione.")
+            if tipo == "file_rinomina" and not azione.get("nuovo_nome"):
+                raise ValueError("Rinomina senza nuovo nome.")
+            if tipo == "file_crea_cartella" and not azione.get("percorso"):
+                raise ValueError("Creazione cartella senza percorso.")
+            if tipo in ("file_sposta", "file_cestina"):
+                motivi.append("spostamento/cestinazione file")
+        pulite.append(azione)
+    return pulite, livello, sorted(set(motivi))
+
+def descrivi_piano_controllo(azioni: list[dict]) -> str:
+    righe = []
+    for i, a in enumerate(azioni, 1):
+        dettaglio = a.get("etichetta") or a.get("titolo") or a.get("percorso") or a.get("tasto") or a.get("combinazione") or ""
+        if a["tipo"] == "scrivi_testo":
+            dettaglio = f"testo di {len(a['testo'])} caratteri (contenuto non registrato)"
+        righe.append(f"{i}. {a['tipo'].replace('_', ' ')}" + (f" — {dettaglio}" if dettaglio else ""))
+    return "\n".join(righe)
+
+class EsecutoreControlloWindows:
+    """Esegue azioni validate via Win32 ctypes. STOP controllato a ogni passo."""
+
+    def __init__(self, fermato: Callable[[], bool], programmi: list[dict],
+                 cartella_autorizzata: Optional[str], registra: Callable[[str], None]):
+        self.fermato = fermato
+        self.programmi = {p["id"]: p for p in programmi}
+        self.cartella = Path(cartella_autorizzata) if cartella_autorizzata else None
+        self.registra = registra
+        self.ultima_operazione_file: Optional[dict] = None
+        if sys.platform != "win32":
+            raise RuntimeError("Controllo completo disponibile solo sul Vapex Windows.")
+        import ctypes
+        from ctypes import wintypes
+        self.ctypes, self.wintypes = ctypes, wintypes
+        self.user32 = ctypes.windll.user32
+        try:
+            self.user32.SetProcessDpiAwarenessContext(ctypes.c_void_p(-4))
+        except Exception:
+            pass
+
+    def _controlla_stop(self):
+        if self.fermato():
+            raise RuntimeError("STOP: controllo interrotto subito.")
+
+    def _finestre(self) -> list[dict]:
+        ctypes, wintypes, user32 = self.ctypes, self.wintypes, self.user32
+        trovate = []
+        tipo_callback = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+        def visita(hwnd, _):
+            if user32.IsWindowVisible(hwnd):
+                lunghezza = user32.GetWindowTextLengthW(hwnd)
+                if lunghezza > 0:
+                    buffer = ctypes.create_unicode_buffer(lunghezza + 1)
+                    user32.GetWindowTextW(hwnd, buffer, lunghezza + 1)
+                    class RECT(ctypes.Structure):
+                        _fields_ = [("left", wintypes.LONG), ("top", wintypes.LONG),
+                                    ("right", wintypes.LONG), ("bottom", wintypes.LONG)]
+                    rett = RECT()
+                    user32.GetWindowRect(hwnd, ctypes.byref(rett))
+                    trovate.append({"hwnd": int(hwnd), "titolo": buffer.value,
+                                    "x": rett.left, "y": rett.top,
+                                    "larghezza": rett.right - rett.left,
+                                    "altezza": rett.bottom - rett.top,
+                                    "attiva": int(hwnd) == int(user32.GetForegroundWindow() or 0)})
+            return True
+        user32.EnumWindows(tipo_callback(visita), 0)
+        return trovate[:60]
+
+    def _trova_finestra(self, titolo: str) -> dict:
+        cercato = titolo.casefold()
+        candidate = [f for f in self._finestre() if cercato in f["titolo"].casefold()]
+        if not candidate:
+            raise RuntimeError(f"Finestra non trovata: {titolo}.")
+        return candidate[0]
+
+    def _area_lavoro(self) -> tuple[int, int, int, int]:
+        ctypes, wintypes = self.ctypes, self.wintypes
+        class RECT(ctypes.Structure):
+            _fields_ = [("left", wintypes.LONG), ("top", wintypes.LONG),
+                        ("right", wintypes.LONG), ("bottom", wintypes.LONG)]
+        rett = RECT()
+        if self.user32.SystemParametersInfoW(0x0030, 0, ctypes.byref(rett), 0):
+            return rett.left, rett.top, rett.right - rett.left, rett.bottom - rett.top
+        return 0, 0, self.user32.GetSystemMetrics(0), self.user32.GetSystemMetrics(1)
+
+    def _schermo_virtuale(self) -> tuple[int, int, int, int]:
+        u = self.user32
+        return u.GetSystemMetrics(76), u.GetSystemMetrics(77), u.GetSystemMetrics(78), u.GetSystemMetrics(79)
+
+    def _punto(self, azione, prefisso=""):
+        x0, y0, larghezza, altezza = self._schermo_virtuale()
+        return (int(x0 + larghezza * azione[prefisso + "x_percento"] / 100),
+                int(y0 + altezza * azione[prefisso + "y_percento"] / 100))
+
+    def _input_mouse(self, x, y, flag, dati=0):
+        ctypes, wintypes = self.ctypes, self.wintypes
+        x0, y0, larghezza, altezza = self._schermo_virtuale()
+        class MOUSEINPUT(ctypes.Structure):
+            _fields_ = [("dx", wintypes.LONG), ("dy", wintypes.LONG),
+                        ("mouseData", wintypes.DWORD), ("dwFlags", wintypes.DWORD),
+                        ("time", wintypes.DWORD), ("dwExtraInfo", ctypes.c_size_t)]
+        class INPUT(ctypes.Structure):
+            class _U(ctypes.Union):
+                _fields_ = [("mi", MOUSEINPUT)]
+            _fields_ = [("type", wintypes.DWORD), ("u", _U)]
+        ingresso = INPUT()
+        ingresso.type = 0
+        ingresso.u.mi = MOUSEINPUT(
+            int((x - x0) * 65535 / max(1, larghezza - 1)),
+            int((y - y0) * 65535 / max(1, altezza - 1)),
+            dati & 0xFFFFFFFF, flag | 0x0001 | 0x8000, 0, 0)
+        if not self.user32.SendInput(1, ctypes.byref(ingresso), ctypes.sizeof(ingresso)):
+            raise RuntimeError("Input mouse non riuscito (finestra amministratore/UAC?).")
+
+    def _input_tasto(self, vk, rilascia=False):
+        ctypes, wintypes = self.ctypes, self.wintypes
+        class KEYBDINPUT(ctypes.Structure):
+            _fields_ = [("wVk", wintypes.WORD), ("wScan", wintypes.WORD),
+                        ("dwFlags", wintypes.DWORD), ("time", wintypes.DWORD),
+                        ("dwExtraInfo", ctypes.c_size_t)]
+        class INPUT(ctypes.Structure):
+            class _U(ctypes.Union):
+                _fields_ = [("ki", KEYBDINPUT)]
+            _fields_ = [("type", wintypes.DWORD), ("u", _U)]
+        ingresso = INPUT()
+        ingresso.type = 1
+        ingresso.u.ki = KEYBDINPUT(vk, 0, 0x0002 if rilascia else 0, 0, 0)
+        if not self.user32.SendInput(1, ctypes.byref(ingresso), ctypes.sizeof(ingresso)):
+            raise RuntimeError("Input tastiera non riuscito (finestra amministratore/UAC?).")
+
+    def _scrivi(self, testo: str):
+        ctypes, wintypes = self.ctypes, self.wintypes
+        class KEYBDINPUT(ctypes.Structure):
+            _fields_ = [("wVk", wintypes.WORD), ("wScan", wintypes.WORD),
+                        ("dwFlags", wintypes.DWORD), ("time", wintypes.DWORD),
+                        ("dwExtraInfo", ctypes.c_size_t)]
+        class INPUT(ctypes.Structure):
+            class _U(ctypes.Union):
+                _fields_ = [("ki", KEYBDINPUT)]
+            _fields_ = [("type", wintypes.DWORD), ("u", _U)]
+        for carattere in testo:
+            self._controlla_stop()
+            if carattere == "\n":
+                self._input_tasto(0x0D); self._input_tasto(0x0D, True); continue
+            for rilascia in (False, True):
+                ingresso = INPUT(); ingresso.type = 1
+                ingresso.u.ki = KEYBDINPUT(0, ord(carattere), 0x0004 | (0x0002 if rilascia else 0), 0, 0)
+                if not self.user32.SendInput(1, ctypes.byref(ingresso), ctypes.sizeof(ingresso)):
+                    raise RuntimeError("Scrittura non riuscita (finestra amministratore/UAC?).")
+            time.sleep(0.012)
+
+    def _percorso_file(self, relativo: str) -> Path:
+        if not self.cartella:
+            raise RuntimeError("Nessuna cartella autorizzata.")
+        base = self.cartella.resolve()
+        destinazione = (base / relativo).resolve()
+        if destinazione != base and base not in destinazione.parents:
+            raise RuntimeError("Percorso fuori dalla cartella autorizzata: bloccato.")
+        return destinazione
+
+    def _cestina(self, percorso: Path):
+        ctypes, wintypes = self.ctypes, self.wintypes
+        class SHFILEOPSTRUCTW(ctypes.Structure):
+            _fields_ = [("hwnd", wintypes.HWND), ("wFunc", wintypes.UINT),
+                        ("pFrom", wintypes.LPCWSTR), ("pTo", wintypes.LPCWSTR),
+                        ("fFlags", wintypes.WORD), ("fAnyOperationsAborted", wintypes.BOOL),
+                        ("hNameMappings", ctypes.c_void_p), ("lpszProgressTitle", wintypes.LPCWSTR)]
+        operazione = SHFILEOPSTRUCTW(None, 3, str(percorso) + "\0\0", None,
+                                     0x0040 | 0x0010 | 0x0400, False, None, None)
+        if ctypes.windll.shell32.SHFileOperationW(ctypes.byref(operazione)) != 0:
+            raise RuntimeError("Spostamento nel Cestino non riuscito.")
+
+    def esegui(self, azione: dict) -> dict:
+        self._controlla_stop()
+        tipo, user32 = azione["tipo"], self.user32
+        if tipo == "elenca_finestre":
+            return {"finestre": [{k: v for k, v in f.items() if k != "hwnd"} for f in self._finestre()]}
+        if tipo == "apri_programma":
+            return {"messaggio": apri_programma_consentito(self.programmi[azione["programma_id"]])}
+        if tipo.startswith("finestra_"):
+            finestra = self._trova_finestra(azione["titolo"])
+            hwnd = finestra["hwnd"]
+            if tipo == "finestra_primo_piano":
+                user32.ShowWindow(hwnd, 9); user32.SetForegroundWindow(hwnd)
+            elif tipo == "finestra_minimizza":
+                user32.ShowWindow(hwnd, 6)
+            elif tipo == "finestra_massimizza":
+                user32.ShowWindow(hwnd, 3)
+            elif tipo == "finestra_ripristina":
+                user32.ShowWindow(hwnd, 9)
+            elif tipo in ("finestra_sposta", "finestra_ridimensiona"):
+                user32.ShowWindow(hwnd, 9)
+                user32.MoveWindow(hwnd, azione.get("x", finestra["x"]), azione.get("y", finestra["y"]),
+                                  max(200, azione.get("larghezza", finestra["larghezza"])),
+                                  max(150, azione.get("altezza", finestra["altezza"])), True)
+            elif tipo == "finestra_aggancia":
+                x, y, larghezza, altezza = self._area_lavoro()
+                lato = azione["lato"]
+                if lato == "pieno":
+                    user32.ShowWindow(hwnd, 3)
+                else:
+                    user32.ShowWindow(hwnd, 9)
+                    if lato == "sinistra":
+                        user32.MoveWindow(hwnd, x, y, larghezza // 2, altezza, True)
+                    elif lato == "destra":
+                        user32.MoveWindow(hwnd, x + larghezza // 2, y, larghezza - larghezza // 2, altezza, True)
+                    else:
+                        user32.MoveWindow(hwnd, x + larghezza // 6, y + altezza // 10,
+                                          larghezza * 2 // 3, altezza * 4 // 5, True)
+            elif tipo == "finestra_chiudi":
+                user32.PostMessageW(hwnd, 0x0010, 0, 0)  # WM_CLOSE: l'app può chiedere di salvare
+            return {"finestra": finestra["titolo"]}
+        if tipo.startswith("mouse_"):
+            if tipo == "mouse_scorri":
+                if "x_percento" in azione:
+                    x, y = self._punto(azione); self._input_mouse(x, y, 0)
+                x, y = self._punto(azione) if "x_percento" in azione else (0, 0)
+                self._input_mouse(x, y, 0x0800, azione.get("righe", -5) * 120)
+                return {"messaggio": "Scorrimento eseguito."}
+            x, y = self._punto(azione)
+            self._input_mouse(x, y, 0)
+            time.sleep(0.15); self._controlla_stop()
+            if tipo == "mouse_clic":
+                self._input_mouse(x, y, 0x0002); time.sleep(0.05); self._input_mouse(x, y, 0x0004)
+            elif tipo == "mouse_doppio_clic":
+                for _ in range(2):
+                    self._input_mouse(x, y, 0x0002); time.sleep(0.05); self._input_mouse(x, y, 0x0004); time.sleep(0.08)
+            elif tipo == "mouse_clic_destro":
+                self._input_mouse(x, y, 0x0008); time.sleep(0.05); self._input_mouse(x, y, 0x0010)
+            elif tipo == "mouse_trascina":
+                x0, y0, larghezza, altezza = self._schermo_virtuale()
+                x2 = int(x0 + larghezza * azione["x2_percento"] / 100)
+                y2 = int(y0 + altezza * azione["y2_percento"] / 100)
+                self._input_mouse(x, y, 0x0002)
+                for passo in range(1, 11):
+                    self._controlla_stop()
+                    self._input_mouse(int(x + (x2 - x) * passo / 10), int(y + (y2 - y) * passo / 10), 0)
+                    time.sleep(0.03)
+                self._input_mouse(x2, y2, 0x0004)
+            return {"messaggio": f"{tipo.replace('_', ' ')} eseguito."}
+        if tipo == "scrivi_testo":
+            self._scrivi(azione["testo"])
+            return {"messaggio": f"Scritti {len(azione['testo'])} caratteri."}
+        if tipo == "tasto":
+            vk = TASTI_CONSENTITI[azione["tasto"]]
+            self._input_tasto(vk); time.sleep(0.05); self._input_tasto(vk, True)
+            return {"messaggio": f"Tasto {azione['tasto']} premuto."}
+        if tipo == "scorciatoia":
+            modificatori = {"ctrl": 0x11, "alt": 0x12, "shift": 0x10, "win": 0x5B}
+            parti = azione["combinazione"].split("+")
+            tasto = parti[-1]
+            vk = ord(tasto.upper()) if len(tasto) == 1 else {"tab": 0x09, "d": 0x44, "e": 0x45, "l": 0x4C}.get(tasto, 0x09)
+            premuti = []
+            try:
+                for parte in parti[:-1]:
+                    self._input_tasto(modificatori[parte]); premuti.append(modificatori[parte]); time.sleep(0.04)
+                self._input_tasto(vk); time.sleep(0.05); self._input_tasto(vk, True)
+            finally:
+                for codice in reversed(premuti):
+                    self._input_tasto(codice, True)
+            return {"messaggio": f"Scorciatoia {azione['combinazione']} eseguita."}
+        if tipo == "attesa":
+            fine = time.monotonic() + azione["millisecondi"] / 1000
+            while time.monotonic() < fine:
+                self._controlla_stop(); time.sleep(0.05)
+            return {"messaggio": "Attesa completata."}
+        if tipo == "screenshot_verifica":
+            png, larghezza, altezza = cattura_screenshot_png()
+            return {"screenshot": {"formato": "png", "larghezza": larghezza, "altezza": altezza,
+                                   "immagine_base64": base64.b64encode(png).decode("ascii")}}
+        if tipo.startswith("file_"):
+            if tipo == "file_cerca":
+                base = self.cartella.resolve()
+                cerca = str(azione.get("cerca", "")).casefold()
+                trovati = []
+                for percorso in base.rglob("*"):
+                    self._controlla_stop()
+                    if cerca in percorso.name.casefold():
+                        trovati.append(str(percorso.relative_to(base)))
+                    if len(trovati) >= 100:
+                        break
+                return {"file_trovati": trovati}
+            sorgente = self._percorso_file(azione["percorso"])
+            if tipo == "file_crea_cartella":
+                if sorgente.exists():
+                    raise RuntimeError("Cartella già esistente: nessuna sovrascrittura.")
+                sorgente.mkdir(parents=True)
+                self.ultima_operazione_file = {"tipo": "crea_cartella", "percorso": str(sorgente)}
+                return {"messaggio": f"Cartella creata: {azione['percorso']}"}
+            if not sorgente.exists():
+                raise RuntimeError(f"File non trovato nella cartella autorizzata: {azione['percorso']}")
+            if tipo == "file_apri":
+                os.startfile(str(sorgente))
+                return {"messaggio": f"File aperto: {azione['percorso']}"}
+            if tipo in ("file_copia", "file_sposta"):
+                destinazione = self._percorso_file(azione["destinazione"])
+                if destinazione.is_dir():
+                    destinazione = destinazione / sorgente.name
+                if destinazione.exists():
+                    raise RuntimeError("Destinazione già esistente: nessuna sovrascrittura silenziosa.")
+                destinazione.parent.mkdir(parents=True, exist_ok=True)
+                if tipo == "file_copia":
+                    if sorgente.is_dir():
+                        shutil.copytree(sorgente, destinazione)
+                    else:
+                        shutil.copy2(sorgente, destinazione)
+                    self.ultima_operazione_file = {"tipo": "copia", "percorso": str(destinazione)}
+                else:
+                    shutil.move(str(sorgente), str(destinazione))
+                    self.ultima_operazione_file = {"tipo": "sposta", "da": str(destinazione), "a": str(sorgente)}
+                return {"messaggio": f"{'Copiato' if tipo == 'file_copia' else 'Spostato'}: {azione['percorso']} → {azione['destinazione']}"}
+            if tipo == "file_rinomina":
+                destinazione = sorgente.with_name(azione["nuovo_nome"])
+                if destinazione.exists():
+                    raise RuntimeError("Nome già esistente: nessuna sovrascrittura.")
+                sorgente.rename(destinazione)
+                self.ultima_operazione_file = {"tipo": "sposta", "da": str(destinazione), "a": str(sorgente)}
+                return {"messaggio": f"Rinominato in {azione['nuovo_nome']}."}
+            if tipo == "file_cestina":
+                self._cestina(sorgente)
+                self.ultima_operazione_file = None
+                return {"messaggio": f"Spostato nel Cestino (recuperabile): {azione['percorso']}"}
+        raise RuntimeError(f"Azione non eseguibile: {tipo}.")
+
+    def annulla_ultima_operazione_file(self) -> str:
+        operazione = self.ultima_operazione_file
+        if not operazione:
+            raise RuntimeError("Nessuna operazione file da annullare.")
+        if operazione["tipo"] == "sposta":
+            shutil.move(operazione["da"], operazione["a"])
+            messaggio = "Ultimo spostamento/rinomina annullato."
+        else:
+            self._cestina(Path(operazione["percorso"]))
+            messaggio = "Ultima creazione/copia annullata (nel Cestino, recuperabile)."
+        self.ultima_operazione_file = None
+        return messaggio
+
+
 class ApplicazioneSRE:
     """Stato dell'app e azioni consentite, tutte in sola lettura."""
 
@@ -895,8 +1407,23 @@ class ApplicazioneSRE:
         # Esito dell'aggiornamento precedente, dal marcatore lasciato
         # prima del riavvio: successo con versione, o errore visibile.
         self.esito_aggiornamento: Optional[dict] = self._leggi_esito_aggiornamento()
-        self.controllo.aggiungi_registro("Agente avviato in modalità sola lettura.")
+        # Controllo completo 0.8.0: spento finche Marco non attiva una
+        # sessione temporanea localmente (o a voce). STOP la revoca subito.
+        self.sessione_controllo: Optional[dict] = None
+        self._stop_controllo = threading.Event()
+        self._controllo_in_corso = False
+        self._ultimo_piano_controllo: dict = {"stato": "nessuno"}
+        self._esecutore_controllo = None
+        self._ascolto_attivo = False
+        self._annulla_ascolto = threading.Event()
+        self._richiesta_ascolto_id = 0
+        self._tasto_globale_errore = None
+        self._tasto_globale_attivo = False
+        self._filo_tasto_globale = None
+        self._id_filo_tasto_globale = None
+        self.controllo.aggiungi_registro("Agente avviato. Controllo completo spento finché non attivi una sessione.")
         self._salva_registro()
+        self._riavvia_tasto_globale()
 
     def _salva_registro(self) -> None:
         nuove = self.controllo.registro[self._righe_scritte:]
@@ -1022,6 +1549,199 @@ class ApplicazioneSRE:
     def _programma_per_id(self, programma_id: str) -> Optional[dict]:
         return next((p for p in self.programmi_consentiti() if p["id"] == programma_id), None)
 
+
+
+    def combinazione_tasto_globale(self) -> str:
+        salvata = str(self.collegamento.get("tasto_globale", "") or "")
+        try:
+            return valida_tasto_globale(salvata)[0]
+        except ValueError:
+            return TASTO_GLOBALE_PREDEFINITO
+
+    def stato_tasto_globale(self) -> dict:
+        combinazione = self.combinazione_tasto_globale()
+        return {"combinazione": combinazione,
+                "etichetta": etichetta_tasto_globale(combinazione),
+                "attivo": self._tasto_globale_attivo,
+                "errore": self._tasto_globale_errore,
+                "ascolto_attivo": self._ascolto_attivo,
+                "richiesta_ascolto_id": self._richiesta_ascolto_id}
+
+    def imposta_tasto_globale(self, combinazione: str) -> dict:
+        pulita, _, _ = valida_tasto_globale(combinazione)
+        with self.blocco:
+            self.collegamento["tasto_globale"] = pulita
+            self._salva_collegamento()
+            self.controllo.aggiungi_registro(
+                f"Tasto globale push-to-talk impostato da Marco: {etichetta_tasto_globale(pulita)}.")
+            self._salva_registro()
+        self._riavvia_tasto_globale()
+        return self.istantanea()
+
+    def _tasto_globale_premuto(self) -> None:
+        with self.blocco:
+            if self._ascolto_attivo:
+                self._annulla_ascolto.set()
+                self.controllo.aggiungi_registro("Tasto globale: ascolto interrotto.")
+            else:
+                self._richiesta_ascolto_id += 1
+                self.controllo.aggiungi_registro("Tasto globale: avvio ascolto push-to-talk.")
+            self._salva_registro()
+
+    def _riavvia_tasto_globale(self) -> None:
+        if sys.platform != "win32":
+            self._tasto_globale_errore = "Tasto globale disponibile solo su Windows."
+            return
+        # Ferma il filo precedente (WM_QUIT) e ne avvia uno nuovo.
+        if self._id_filo_tasto_globale:
+            try:
+                import ctypes
+                ctypes.windll.user32.PostThreadMessageW(self._id_filo_tasto_globale, 0x0012, 0, 0)
+            except Exception:
+                pass
+        combinazione = self.combinazione_tasto_globale()
+        def ciclo():
+            import ctypes
+            from ctypes import wintypes
+            self._id_filo_tasto_globale = ctypes.windll.kernel32.GetCurrentThreadId()
+            _, maschera, vk = valida_tasto_globale(combinazione)
+            # MOD_NOREPEAT: tenere premuto non ripete l'ascolto.
+            if not ctypes.windll.user32.RegisterHotKey(None, 1, maschera | 0x4000, vk):
+                self._tasto_globale_attivo = False
+                self._tasto_globale_errore = (
+                    f"{etichetta_tasto_globale(combinazione)} è già usata da un'altra app: "
+                    "scegli un'altra combinazione nei Permessi.")
+                with self.blocco:
+                    self.controllo.aggiungi_registro("Tasto globale in conflitto: " + self._tasto_globale_errore)
+                    self._salva_registro()
+                return
+            self._tasto_globale_attivo = True
+            self._tasto_globale_errore = None
+            class MSG(ctypes.Structure):
+                _fields_ = [("hwnd", wintypes.HWND), ("message", wintypes.UINT),
+                            ("wParam", ctypes.c_size_t), ("lParam", ctypes.c_ssize_t),
+                            ("time", wintypes.DWORD), ("pt_x", wintypes.LONG), ("pt_y", wintypes.LONG)]
+            messaggio = MSG()
+            try:
+                while ctypes.windll.user32.GetMessageW(ctypes.byref(messaggio), None, 0, 0) > 0:
+                    if messaggio.message == 0x0312:  # WM_HOTKEY
+                        self._tasto_globale_premuto()
+            finally:
+                ctypes.windll.user32.UnregisterHotKey(None, 1)
+                self._tasto_globale_attivo = False
+        self._filo_tasto_globale = threading.Thread(target=ciclo, daemon=True, name="sre-tasto-globale")
+        self._filo_tasto_globale.start()
+
+    def stato_sessione_controllo(self) -> dict:
+        sessione = self.sessione_controllo
+        if sessione and sessione["scade_il"] <= time.time():
+            self.sessione_controllo = None
+            sessione = None
+            self.controllo.aggiungi_registro("Sessione controllo scaduta: permessi revocati.")
+            self._salva_registro()
+        if not sessione:
+            return {"attiva": False, "in_corso": self._controllo_in_corso,
+                    "ultimo_piano": dict(self._ultimo_piano_controllo)}
+        return {"attiva": True, "livello": sessione["livello"],
+                "minuti_restanti": max(0, round((sessione["scade_il"] - time.time()) / 60, 1)),
+                "screenshot_verifica": sessione["screenshot_verifica"],
+                "in_corso": self._controllo_in_corso,
+                "ultimo_piano": dict(self._ultimo_piano_controllo)}
+
+    def avvia_sessione_controllo(self, livello: int = 3, minuti: int = 15,
+                                 screenshot_verifica: bool = True) -> dict:
+        livello = int(livello); minuti = int(minuti)
+        if livello not in (1, 2, 3):
+            raise ValueError("Livello controllo non valido (1 finestre, 2 mouse/tastiera, 3 file).")
+        if minuti not in (5, 15, 30, 60):
+            raise ValueError("Durata sessione non valida: 5, 15, 30 o 60 minuti.")
+        with self.blocco:
+            if self.controllo.fermato:
+                raise RuntimeError("STOP attivo: riattiva S.R.E. prima della sessione controllo.")
+            self._stop_controllo.clear()
+            self.sessione_controllo = {"livello": livello, "minuti": minuti,
+                                       "scade_il": time.time() + minuti * 60,
+                                       "screenshot_verifica": bool(screenshot_verifica)}
+            self.controllo.aggiungi_registro(
+                f"Sessione controllo attivata da Marco: livello {livello}, {minuti} minuti, "
+                f"screenshot verifica {'sì' if screenshot_verifica else 'no'}. STOP revoca subito.")
+            self._salva_registro()
+        return self.istantanea()
+
+    def chiudi_sessione_controllo(self) -> dict:
+        with self.blocco:
+            self.sessione_controllo = None
+            self._stop_controllo.set()
+            self.controllo.aggiungi_registro("Sessione controllo chiusa da Marco: permessi revocati.")
+            self._salva_registro()
+        return self.istantanea()
+
+    def annulla_ultima_operazione_file(self) -> dict:
+        with self.blocco:
+            if not self._esecutore_controllo:
+                raise RuntimeError("Nessuna operazione file da annullare.")
+            messaggio = self._esecutore_controllo.annulla_ultima_operazione_file()
+            self.controllo.aggiungi_registro(messaggio)
+            self._salva_registro()
+        return self.istantanea()
+
+    def _esegui_piano_controllo(self, azioni: list[dict], compito_remoto: Optional[Compito],
+                                screenshot_verifica: bool) -> None:
+        """Thread separato: STOP resta premibile mentre Sara lavora."""
+        esiti = []
+        try:
+            esecutore = EsecutoreControlloWindows(
+                fermato=lambda: self._stop_controllo.is_set() or self.controllo.fermato,
+                programmi=self.programmi_consentiti(),
+                cartella_autorizzata=self.collegamento.get("cartella_autorizzata"),
+                registra=lambda m: None)
+            self._esecutore_controllo = esecutore
+            for numero, azione in enumerate(azioni, 1):
+                if self._stop_controllo.is_set() or self.controllo.fermato:
+                    raise RuntimeError("STOP: piano interrotto.")
+                with self.blocco:
+                    self._ultimo_piano_controllo = {"stato": "in corso", "azione": numero,
+                                                    "totale": len(azioni), "tipo": azione["tipo"]}
+                    self.controllo.aggiungi_registro(
+                        f"Controllo {numero}/{len(azioni)}: {azione['tipo'].replace('_', ' ')}"
+                        + (f" — {azione['etichetta']}" if azione.get("etichetta") else ""))
+                    self._salva_registro()
+                esito = esecutore.esegui(azione)
+                esiti.append({"azione": numero, "tipo": azione["tipo"], **esito})
+                time.sleep(0.25)
+            if screenshot_verifica and not any(a["tipo"] == "screenshot_verifica" for a in azioni):
+                esiti.append({"azione": len(azioni) + 1, "tipo": "screenshot_verifica",
+                              **esecutore.esegui({"tipo": "screenshot_verifica"})})
+            with self.blocco:
+                self._ultimo_piano_controllo = {"stato": "completato", "azioni": len(azioni)}
+                self.controllo.aggiungi_registro(f"Piano controllo completato: {len(azioni)} azioni.")
+                self._salva_registro()
+            if compito_remoto:
+                self._invia_risultato_remoto(compito_remoto, "completato",
+                                             {"azioni_eseguite": esiti},
+                                             f"Piano controllo completato: {len(azioni)} azioni.")
+        except Exception as errore:
+            fermato = "STOP" in str(errore)
+            with self.blocco:
+                self._ultimo_piano_controllo = {"stato": "fermato" if fermato else "errore",
+                                                "messaggio": str(errore)[:300]}
+                self.controllo.aggiungi_registro(f"Piano controllo {'fermato' if fermato else 'interrotto'}: {errore}")
+                self._salva_registro()
+            if compito_remoto:
+                self._invia_risultato_remoto(compito_remoto, "fermato" if fermato else "errore",
+                                             {"azioni_eseguite": esiti}, str(errore)[:500])
+        finally:
+            self._controllo_in_corso = False
+
+    def _avvia_piano_controllo(self, azioni, compito_remoto, screenshot_verifica):
+        if self._controllo_in_corso:
+            raise RuntimeError("Un piano controllo è già in corso: premi STOP o aspetta.")
+        self._stop_controllo.clear()
+        self._controllo_in_corso = True
+        threading.Thread(target=self._esegui_piano_controllo,
+                         args=(azioni, compito_remoto, screenshot_verifica),
+                         daemon=True, name="sre-controllo").start()
+
     def proponi_programma(self, programma_id: str) -> dict:
         programma=self._programma_per_id(programma_id)
         if not programma: raise ValueError("Programma non presente nell'elenco consentito.")
@@ -1127,6 +1847,55 @@ class ApplicazioneSRE:
                 "Prima approvazione: cattura e anteprima solo locale. Non viene inviato nulla finché non premi separatamente Invia a Sara.",
                 azione_screenshot, origine="Sara", id_remoto=task_id, scade_il=scade,
                 risultato_dati=lambda: {"stato":"anteprima_locale","messaggio":"In attesa seconda approvazione Marco"})
+        elif tipo == "controllo_pc":
+            try:
+                azioni, livello, motivi = valida_piano_controllo(
+                    dati.get("azioni"), [p["id"] for p in self.programmi_consentiti()],
+                    self.collegamento.get("cartella_autorizzata"))
+            except ValueError as errore:
+                compito = Compito("Sara chiede: controllo PC non valido", str(errore),
+                                  lambda: "Piano rifiutato dalla validazione.",
+                                  origine="Sara", id_remoto=task_id, scade_il=scade)
+                with self.blocco:
+                    self._invia_risultato_remoto(compito, "errore", None, str(errore))
+                return
+            sessione = self.stato_sessione_controllo()
+            titolo_piano = str(dati.get("titolo", "controllo PC"))[:120]
+            compito = Compito(f"Sara chiede: {titolo_piano}",
+                              descrivi_piano_controllo(azioni)
+                              + (f"\n\n⚠️ Conferma separata richiesta: {', '.join(motivi)}." if motivi else "")
+                              + f"\n\nLivello richiesto: {livello}.",
+                              lambda: "Piano controllo avviato.",
+                              origine="Sara", id_remoto=task_id, scade_il=scade)
+            dentro_sessione = (sessione.get("attiva") and sessione.get("livello", 0) >= livello
+                               and not motivi)
+            with self.blocco:
+                if self.controllo.fermato or self._controllo_in_corso:
+                    self._invia_risultato_remoto(compito, "fermato", None,
+                                                 "S.R.E. fermata con STOP o piano già in corso.")
+                    return
+                if dentro_sessione:
+                    self.controllo.aggiungi_registro(
+                        f"Piano Sara dentro sessione livello {sessione['livello']}: "
+                        f"{titolo_piano} ({len(azioni)} azioni, nessuna sensibile).")
+                    self._salva_registro()
+                    try:
+                        self._avvia_piano_controllo(azioni, compito, sessione.get("screenshot_verifica", False))
+                    except RuntimeError as errore:
+                        self._invia_risultato_remoto(compito, "errore", None, str(errore))
+                    return
+                if self.controllo.compito_in_attesa is not None:
+                    self._invia_risultato_remoto(compito, "fermato", None, "S.R.E. occupata.")
+                    return
+                # Fuori sessione, livello insufficiente o azioni sensibili:
+                # approvazione separata di Marco per questo piano esatto.
+                def azione_approvata(azioni=azioni, compito=compito):
+                    self._avvia_piano_controllo(azioni, compito, True)
+                    return "Piano controllo approvato e avviato. STOP resta attivo."
+                compito.azione = azione_approvata
+                self.controllo.proponi(compito)
+                self._salva_registro()
+            return
         else:
             cartella_testo = self.collegamento.get("cartella_autorizzata")
             if not cartella_testo:
@@ -1231,6 +2000,8 @@ class ApplicazioneSRE:
                 "registro": self.controllo.registro[-80:],
                 "collegamento": self.stato_collegamento(),
                 "screenshot": dict(self.screenshot_meta) if self.screenshot_png else None,
+                "controllo": self.stato_sessione_controllo(),
+                "tasto_globale": self.stato_tasto_globale(),
                 "aggiornamento": {**self.aggiornamento,
                                   "progresso": dict(self.progresso_aggiornamento),
                                   "esito": dict(self.esito_aggiornamento) if self.esito_aggiornamento else None},
@@ -1250,9 +2021,11 @@ class ApplicazioneSRE:
             self.controllo.aggiungi_registro(
                 "Voce: ascolto avviato" + (" con STOP attivo (puoi dire «riattiva»)." if fermato else "."))
             self._salva_registro()
+        self._ascolto_attivo = True
+        self._annulla_ascolto.clear()
         try:
             try:
-                testo = ascolta_voce_vosk()
+                testo = ascolta_voce_vosk(annulla=self._annulla_ascolto)
             except (ImportError, FileNotFoundError) as assente:
                 _registra_errore_voce("motore Vosk/modello assente, ripiego Windows.", str(assente))
                 testo = ascolta_voce_windows()
@@ -1267,6 +2040,8 @@ class ApplicazioneSRE:
                 self.controllo.aggiungi_registro("Voce: errore imprevisto, S.R.E. resta aperta.")
                 self._salva_registro()
             raise RuntimeError("Voce non riuscita, ma S.R.E. resta aperta. Riprova o scrivi il comando.") from errore
+        finally:
+            self._ascolto_attivo = False
         with self.blocco:
             self.controllo.aggiungi_registro("Voce: comando riconosciuto in italiano.")
             self._salva_registro()
@@ -1489,7 +2264,8 @@ class ApplicazioneSRE:
                 raise RuntimeError("Compito Sara scaduto: chiedile di riproporlo.")
             risultato = self.controllo.approva()
             self.controllo.aggiungi_registro(risultato)
-            if compito and not (compito.id_remoto and self.screenshot_task_remoto == compito.id_remoto):
+            piano_controllo = bool(compito and compito.titolo.startswith("Sara chiede:") and self._controllo_in_corso)
+            if compito and not piano_controllo and not (compito.id_remoto and self.screenshot_task_remoto == compito.id_remoto):
                 dati = compito.risultato_dati() if compito.risultato_dati else None
                 self._invia_risultato_remoto(compito, "completato", dati, risultato)
             self._salva_registro()
@@ -1505,6 +2281,8 @@ class ApplicazioneSRE:
         return self.istantanea()
 
     def stop(self) -> dict:
+        self._stop_controllo.set()
+        self.sessione_controllo = None
         with self.blocco:
             if self.screenshot_task_remoto:
                 compito_shot=Compito("Screenshot", "", lambda: "", origine="Sara", id_remoto=self.screenshot_task_remoto)
@@ -1652,6 +2430,16 @@ def crea_server(app: ApplicazioneSRE, token: str, coda_scelta_cartella: "queue.Q
                     threading.Timer(0.6, chiudi_finestra_app).start()
                 elif percorso.path == "/api/ascolta-voce":
                     risultato = app.ascolta_voce()
+                elif percorso.path == "/api/avvia-sessione-controllo":
+                    risultato = app.avvia_sessione_controllo(
+                        int(dati.get("livello", 3)), int(dati.get("minuti", 15)),
+                        bool(dati.get("screenshot_verifica", True)))
+                elif percorso.path == "/api/chiudi-sessione-controllo":
+                    risultato = app.chiudi_sessione_controllo()
+                elif percorso.path == "/api/annulla-operazione-file":
+                    risultato = app.annulla_ultima_operazione_file()
+                elif percorso.path == "/api/imposta-tasto-globale":
+                    risultato = app.imposta_tasto_globale(str(dati.get("combinazione", "")))
                 elif percorso.path == "/api/riattiva":
                     risultato = app.riattiva()
                 else:
