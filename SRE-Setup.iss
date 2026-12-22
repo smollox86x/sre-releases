@@ -1,7 +1,7 @@
 ; Inno Setup: SRE-Setup.exe — installa SRE.exe, icona desktop, disinstallazione.
 ; Compilato su Windows / GitHub Actions (Inno Setup preinstallato sui runner).
 #define AppName "S.R.E. - Sara Radiance Entity"
-#define AppVersion "0.7.2"
+#define AppVersion "0.7.3"
 #define AppExe "SRE.exe"
 
 [Setup]

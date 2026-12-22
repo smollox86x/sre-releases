@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""S.R.E. - Sara Radiance Entity, agente locale personale, versione 0.7.2.
+"""S.R.E. - Sara Radiance Entity, agente locale personale, versione 0.7.3.
 
 Interfaccia HTML/CSS/JS locale sull'immagine calda approvata da Marco,
 servita solo su 127.0.0.1 da Python standard library. I valori veri e
@@ -45,7 +45,7 @@ from typing import Callable, Iterable, Optional
 from urllib.parse import parse_qs, urlparse
 
 
-VERSIONE = "0.7.2"
+VERSIONE = "0.7.3"
 NOME_APP = "S.R.E. — Sara Radiance Entity"
 FRASE_APP = "Una luce che collega, non comanda."
 MAX_ELEMENTI_CARTELLA = 500
@@ -57,6 +57,7 @@ PREFISSO_PACCHETTO_GITHUB = "https://github.com/smollox86x/sre-releases/releases
 TIPI_COMPITO_SARA = {"stato_pc", "elenco_cartella", "apri_programma", "screenshot"}
 INTERVALLO_POLL_SECONDI = 15
 FINESTRA_APP = None  # finestra pywebview attiva, per riportarla in primo piano
+RIAVVIO_RICHIESTO = threading.Event()  # uscita pulita, niente os._exit (errore cartella temporanea PyInstaller)
 
 
 def formatta_byte(valore: Optional[int]) -> str:
@@ -1033,10 +1034,11 @@ def crea_server(app: ApplicazioneSRE, token: str, coda_scelta_cartella: "queue.Q
                     mostra_finestra_app()
                 elif percorso.path == "/api/chiudi-istanza":
                     risultato = app.istantanea()
-                    threading.Timer(0.3, lambda: os._exit(0)).start()
+                    threading.Timer(0.3, chiudi_finestra_app).start()
                 elif percorso.path == "/api/riavvia":
                     risultato = app.istantanea()
-                    threading.Timer(0.6, riavvia_con_aggiornamento_exe).start()
+                    RIAVVIO_RICHIESTO.set()
+                    threading.Timer(0.6, chiudi_finestra_app).start()
                 elif percorso.path == "/api/ascolta-voce":
                     risultato = {"testo": ascolta_voce_windows(), **app.istantanea()}
                 elif percorso.path == "/api/riattiva":
@@ -1098,6 +1100,19 @@ def mostra_finestra_app() -> None:
             pass
     threading.Thread(target=_mostra, daemon=True).start()
 
+def chiudi_finestra_app() -> None:
+    """Chiude la finestra in modo pulito: WebView2 rilascia le DLL temporanee
+    e PyInstaller rimuove la cartella _MEI senza errore."""
+    finestra = FINESTRA_APP
+    if finestra is not None:
+        try:
+            finestra.destroy()
+            return
+        except Exception:
+            pass
+    # Ripiego browser/sviluppo: nessun WebView2 da rilasciare.
+    os._exit(42 if RIAVVIO_RICHIESTO.is_set() else 0)
+
 def applica_aggiornamento_pendente_exe() -> bool:
     """All'avvio exe: se Marco ha chiuso a mano dopo Aggiorna, applica lo swap.
 
@@ -1143,10 +1158,9 @@ def riavvia_con_aggiornamento_exe() -> None:
                 attuale.replace(precedente)
                 nuova.replace(attuale)
                 os.startfile(str(attuale))  # solo Windows, nessun comando shell
-                os._exit(0)
+                return
             except OSError:
                 pass
-    os._exit(42)
 
 def apri_finestra_propria(indirizzo: str) -> bool:
     """Finestra S.R.E. senza browser (WebView2 via pywebview). True se usata."""
@@ -1263,6 +1277,9 @@ def main() -> int:
     finally:
         server.shutdown()
         server.server_close()
+    if RIAVVIO_RICHIESTO.is_set():
+        time.sleep(0.5)  # lascia rilasciare le DLL a WebView2
+        riavvia_con_aggiornamento_exe()
     return 0
 
 
