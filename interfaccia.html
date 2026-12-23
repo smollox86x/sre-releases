@@ -199,6 +199,20 @@ th{color:var(--oro);font-size:clamp(9px,.62cqw,12px);letter-spacing:.12em;text-t
 .voce-riga input{flex:2 1 240px;min-width:0;font:inherit;color:var(--crema);background:rgba(4,10,20,.88);
  border:1px solid rgba(87,230,255,.42);padding:.55cqw .8cqw}
 .voce-riga label{display:flex;gap:.45cqw;align-items:center;color:var(--sabbia);font-size:clamp(11px,.8cqw,15px)}
+.riga-foto{display:flex;gap:14px;align-items:flex-start;cursor:pointer;color:var(--sabbia);
+ font-size:clamp(12px,.85cqw,16px);line-height:1.45;padding:.35cqw 0}
+.riga-foto>span{flex:1;min-width:0}
+.riga-foto input.interruttore-foto{appearance:none;-webkit-appearance:none;flex:0 0 auto;
+ width:68px;height:38px;margin:2px 0 0;padding:0;border-radius:999px;position:relative;cursor:pointer;
+ border:2px solid rgba(87,230,255,.65);background:rgba(4,10,20,.92);
+ box-shadow:inset 0 0 12px rgba(0,0,0,.55);transition:background .18s,border-color .18s,box-shadow .18s}
+.riga-foto input.interruttore-foto::before{content:"";position:absolute;left:3px;top:3px;
+ width:28px;height:28px;border-radius:50%;background:linear-gradient(180deg,#fff6e8,#cfe3ee);
+ box-shadow:0 2px 8px rgba(0,0,0,.55);transition:transform .18s}
+.riga-foto input.interruttore-foto:checked{border-color:#8fe3a0;
+ background:linear-gradient(135deg,#22c55e,#0e7a3d);box-shadow:0 0 16px rgba(80,255,150,.45)}
+.riga-foto input.interruttore-foto:checked::before{transform:translateX(30px)}
+.riga-foto input.interruttore-foto:focus-visible{outline:3px solid var(--oro);outline-offset:3px}
 .anteprima-shot{position:absolute;inset:4% 7%;z-index:60;display:none;flex-direction:column;gap:.7cqw;
  background:rgba(8,16,28,.98);border:2px solid var(--ambra);padding:1cqw;box-shadow:0 0 4cqw rgba(255,160,50,.5)}
 .anteprima-shot.aperta{display:flex}.anteprima-shot h2{margin:0;color:var(--oro);font-size:clamp(18px,1.5cqw,30px)}
@@ -384,6 +398,7 @@ function tabellaSistema(dati){
 let bozzaComandoTesto = "";
 let bozzaPonteUrl = null;   // null = usa l'indirizzo salvato
 let bozzaPonteToken = "";
+let fotoSchermoScelta = false; // scelta Marco: il polling non deve perderla
 function contenutoCassetto(sezione, dati){
   const box = document.createElement("div");
   if(sezione === "pc"){
@@ -615,16 +630,20 @@ function contenutoCassetto(sezione, dati){
       ctrlBox.append(chiudiCtrl);
     }else{
       ctrlBox.append(el("p", "Spento. Attiva una sessione temporanea: Sara potrà aprire/chiudere/spostare finestre, cliccare e scrivere nelle app e lavorare sui file della cartella autorizzata. Col Livello 3 S.R.E. si riduce a icona e appare Mini Sara vera a corpo intero, sempre in primo piano, col fumetto che racconta in tempo reale cosa sta facendo. Invii, cancellazioni, installazioni e pagamenti chiedono sempre conferma separata; password, codici e UAC mai al posto tuo.", "testo"));
-      const rigaFoto = el("label", undefined, "voce-riga");
+      const rigaFoto = el("label", undefined, "riga-foto");
       const checkFoto = document.createElement("input");
       checkFoto.type = "checkbox"; checkFoto.id = "checkFotoSchermo";
+      checkFoto.className = "interruttore-foto";
+      checkFoto.checked = fotoSchermoScelta;
+      checkFoto.setAttribute("aria-label", "Autorizza foto schermo per Sara, solo Livello 3");
+      checkFoto.addEventListener("change", () => { fotoSchermoScelta = checkFoto.checked; });
       rigaFoto.append(checkFoto, el("span", "📷 Foto schermo per Sara — solo Livello 3: Sara vede lo schermo prima e dopo ogni piano, le foto passano dal telefono via Tailscale (mai Cloudflare) e vengono cancellate subito dopo la lettura. STOP le revoca all'istante."));
       ctrlBox.append(rigaFoto);
       const rigaCtrl = el("div", undefined, "voce-riga");
       for(const [livello, minuti, etichetta] of [[1,15,"Livello 1 · finestre · 15 min"],[2,15,"Livello 2 · + mouse/tastiera · 15 min"],[3,15,"Livello 3 completo · 15 min"],[3,60,"Livello 3 completo · 60 min"]]){
         const bottone = el("button", etichetta);
         if(livello === 3) bottone.className = "approva";
-        bottone.addEventListener("click", () => { const foto = livello === 3 && checkFoto.checked; esegui("/api/avvia-sessione-controllo", {livello, minuti, screenshot_verifica: foto, foto_schermo_sara: foto}); });
+        bottone.addEventListener("click", () => { const foto = livello === 3 && fotoSchermoScelta; esegui("/api/avvia-sessione-controllo", {livello, minuti, screenshot_verifica: foto, foto_schermo_sara: foto}); });
         rigaCtrl.append(bottone);
       }
       ctrlBox.append(rigaCtrl);
@@ -755,6 +774,8 @@ function sostituisciCassetto(sezione, dati){
   if(campoPonteUrlVecchio) bozzaPonteUrl = campoPonteUrlVecchio.value;
   const campoPonteTokenVecchio = $("ponteToken");
   if(campoPonteTokenVecchio) bozzaPonteToken = campoPonteTokenVecchio.value;
+  const checkFotoVecchio = $("checkFotoSchermo");
+  if(checkFotoVecchio) fotoSchermoScelta = checkFotoVecchio.checked;
   $("cassettoContenuto").replaceChildren(contenutoCassetto(sezione, dati));
 }
 
@@ -776,6 +797,7 @@ function apriSezione(sezione){
 let riavvioAggiornamentoInviato = false;
 function aggiorna(dati){
   datiCorrenti = dati;
+  if(dati.controllo && dati.controllo.attiva) fotoSchermoScelta = false;
   const updDati = dati.aggiornamento || {};
   const progDati = updDati.progresso || {};
   const banner = $("bannerAggiornamento");

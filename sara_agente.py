@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""S.R.E. - Sara Radiance Entity, agente locale personale, versione 0.9.10.
+"""S.R.E. - Sara Radiance Entity, agente locale personale, versione 0.9.12.
 
 Interfaccia HTML/CSS/JS locale sull'immagine calda approvata da Marco,
 servita solo su 127.0.0.1 da Python standard library. I valori veri e
@@ -18,6 +18,9 @@ esempio dell'anteprima. Protezioni:
   icona e l'avatar vero di Sara a corpo intero resta sempre in primo piano,
   col fumetto che racconta azioni, approvazioni, STOP ed errori. Dal 0.9.6
   Mini vive in un processo separato: non puo bloccare S.R.E. ne le azioni.
+- 0.9.12: interruttore foto schermo grande e stabile: la scelta di Marco
+  sopravvive al polling che ridisegna il cassetto; a sessione avviata la
+  scelta si azzera, cosi ogni nuova sessione richiede un si esplicito.
 - 0.9.10: Mini Sara animata vera approvata da Marco in anteprima:
   fotogrammi reali riposo/saluta/lavoro/finito, trasparenza, niente
   sfondo colorato, niente elementi facciali sovrapposti.
@@ -62,7 +65,7 @@ from mini_sara import (AVATAR_MINI_SARA_BASE64, AVATAR_MINI_SARA_PNG_BASE64,
                        PAGINA_MINI_SARA, esegui_overlay_mini_sara)
 
 
-VERSIONE = "0.9.11"
+VERSIONE = "0.9.12"
 NOME_APP = "S.R.E. — Sara Radiance Entity"
 FRASE_APP = "Una luce che collega, non comanda."
 MAX_ELEMENTI_CARTELLA = 500
