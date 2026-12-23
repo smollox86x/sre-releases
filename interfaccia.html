@@ -608,18 +608,23 @@ function contenutoCassetto(sezione, dati){
     ctrlBox.append(el("h2", "Controllo completo Sara"));
     const ctrl = dati.controllo || {};
     if(ctrl.attiva){
-      ctrlBox.append(el("p", `🟢 Sessione attiva: livello ${ctrl.livello} · ${ctrl.minuti_restanti} minuti restanti · screenshot verifica ${ctrl.screenshot_verifica ? "sì" : "no"}${ctrl.in_corso ? " · Sara sta lavorando ora" : ""}. STOP revoca subito.${ctrl.livello === 3 ? " Mini Sara è in primo piano col fumetto in tempo reale: trascinala dove vuoi, clic su di lei per riaprire S.R.E." : ""}`, "testo"));
+      ctrlBox.append(el("p", `🟢 Sessione attiva: livello ${ctrl.livello} · ${ctrl.minuti_restanti} minuti restanti · foto schermo per Sara ${ctrl.foto_schermo_sara ? "autorizzate via Telefono ponte" : "no"}${ctrl.in_corso ? " · Sara sta lavorando ora" : ""}. STOP revoca subito.${ctrl.livello === 3 ? " Mini Sara è in primo piano col fumetto in tempo reale: trascinala dove vuoi, clic su di lei per riaprire S.R.E." : ""}`, "testo"));
       const chiudiCtrl = el("button", "Chiudi sessione controllo");
       chiudiCtrl.className = "rifiuta";
       chiudiCtrl.addEventListener("click", () => esegui("/api/chiudi-sessione-controllo"));
       ctrlBox.append(chiudiCtrl);
     }else{
       ctrlBox.append(el("p", "Spento. Attiva una sessione temporanea: Sara potrà aprire/chiudere/spostare finestre, cliccare e scrivere nelle app e lavorare sui file della cartella autorizzata. Col Livello 3 S.R.E. si riduce a icona e appare Mini Sara vera a corpo intero, sempre in primo piano, col fumetto che racconta in tempo reale cosa sta facendo. Invii, cancellazioni, installazioni e pagamenti chiedono sempre conferma separata; password, codici e UAC mai al posto tuo.", "testo"));
+      const rigaFoto = el("label", undefined, "voce-riga");
+      const checkFoto = document.createElement("input");
+      checkFoto.type = "checkbox"; checkFoto.id = "checkFotoSchermo";
+      rigaFoto.append(checkFoto, el("span", "📷 Foto schermo per Sara — solo Livello 3: Sara vede lo schermo prima e dopo ogni piano, le foto passano dal telefono via Tailscale (mai Cloudflare) e vengono cancellate subito dopo la lettura. STOP le revoca all'istante."));
+      ctrlBox.append(rigaFoto);
       const rigaCtrl = el("div", undefined, "voce-riga");
       for(const [livello, minuti, etichetta] of [[1,15,"Livello 1 · finestre · 15 min"],[2,15,"Livello 2 · + mouse/tastiera · 15 min"],[3,15,"Livello 3 completo · 15 min"],[3,60,"Livello 3 completo · 60 min"]]){
         const bottone = el("button", etichetta);
         if(livello === 3) bottone.className = "approva";
-        bottone.addEventListener("click", () => esegui("/api/avvia-sessione-controllo", {livello, minuti, screenshot_verifica: true}));
+        bottone.addEventListener("click", () => { const foto = livello === 3 && checkFoto.checked; esegui("/api/avvia-sessione-controllo", {livello, minuti, screenshot_verifica: foto, foto_schermo_sara: foto}); });
         rigaCtrl.append(bottone);
       }
       ctrlBox.append(rigaCtrl);
@@ -989,7 +994,7 @@ async function gestisciComando(testoOriginale){
     return;
   }
   if(/attiva controllo|controllo completo/.test(testo)){
-    await esegui("/api/avvia-sessione-controllo", {livello: 3, minuti: 15, screenshot_verifica: true});
+    await esegui("/api/avvia-sessione-controllo", {livello: 3, minuti: 15, screenshot_verifica: false, foto_schermo_sara: false});
     impostaStatoVoce("Sessione controllo completo attiva per 15 minuti, livello 3. STOP revoca subito.");
     parla("Controllo completo attivo per quindici minuti. Di stop per fermarlo."); return;
   }

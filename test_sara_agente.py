@@ -790,7 +790,7 @@ class TestSaraAgente(unittest.TestCase):
             app._avvia_piano_controllo = finto_avvio
             app._compito_remoto({**piano, "id": "piano67890", "scade_il": scade},
                                 sorgente="cloudflare")
-            self.assertIn("Screenshot di verifica: no",
+            self.assertIn("Foto schermo: no",
                           app.controllo.compito_in_attesa.descrizione)
             app.approva()
             self.assertEqual(avviati, [("cloudflare", False)])
@@ -888,7 +888,7 @@ class TestSaraAgente(unittest.TestCase):
 
     def test_090_ui_ponte_api_e_versione(self):
         import sara_agente
-        self.assertEqual(sara_agente.VERSIONE, "0.9.10")
+        self.assertEqual(sara_agente.VERSIONE, "0.9.11")
         html = Path(__file__).with_name("interfaccia.html").read_text(encoding="utf-8")
         for atteso in ("Telefono ponte", 'id = "ponteUrl"', 'id = "ponteToken"',
                        "Salva ponte", "Prova ponte", "/api/imposta-ponte",
@@ -935,7 +935,7 @@ class TestSaraAgente(unittest.TestCase):
 
     def test_094_interfaccia_uguale_anteprima_approvata(self):
         import sara_agente
-        self.assertEqual(sara_agente.VERSIONE, "0.9.10")
+        self.assertEqual(sara_agente.VERSIONE, "0.9.11")
         html = Path(__file__).with_name("interfaccia.html").read_text(encoding="utf-8")
         # Layout anteprima approvata: barra alta, moduli, nucleo S, frase,
         # pannelli inclinati, barra inferiore sempre visibile con STOP.
@@ -976,14 +976,14 @@ class TestSaraAgente(unittest.TestCase):
                        "disco_libero", "disco_percento_usato"):
             self.assertIn(chiave, metriche)
         iss = Path(__file__).with_name("SRE-Setup.iss").read_text(encoding="utf-8")
-        self.assertIn('#define AppVersion "0.9.10"', iss)
+        self.assertIn('#define AppVersion "0.9.11"', iss)
 
 
     def test_095_mini_sara_vera_fumetto_e_ciclo_livello3(self):
         import base64
         import sara_agente
         from mini_sara import AVATAR_MINI_SARA_BASE64, PAGINA_MINI_SARA
-        self.assertEqual(sara_agente.VERSIONE, "0.9.10")
+        self.assertEqual(sara_agente.VERSIONE, "0.9.11")
         # Avatar vero incorporato testo base64: WebP trasparente, niente binari repo.
         avatar = base64.b64decode(AVATAR_MINI_SARA_BASE64, validate=True)
         self.assertTrue(avatar.startswith(b"RIFF") and b"WEBP" in avatar[:16])
@@ -1052,11 +1052,11 @@ class TestSaraAgente(unittest.TestCase):
         html = Path(__file__).with_name("interfaccia.html").read_text(encoding="utf-8")
         self.assertIn("Mini Sara vera a corpo intero", html)
         iss = Path(__file__).with_name("SRE-Setup.iss").read_text(encoding="utf-8")
-        self.assertIn('#define AppVersion "0.9.10"', iss)
+        self.assertIn('#define AppVersion "0.9.11"', iss)
 
     def test_096_mini_sara_non_blocca_mai_sre(self):
         import sara_agente
-        self.assertEqual(sara_agente.VERSIONE, "0.9.10")
+        self.assertEqual(sara_agente.VERSIONE, "0.9.11")
         codice = Path(__file__).with_name("sara_agente.py").read_text(encoding="utf-8")
         mini = Path(__file__).with_name("mini_sara.py").read_text(encoding="utf-8")
         # Regressione blocco 0.9.5: niente seconda finestra WebView2,
@@ -1106,12 +1106,12 @@ class TestSaraAgente(unittest.TestCase):
             sara_agente.INDIRIZZO_MINI_SARA[0] = indirizzo
             sara_agente.MINI_SARA_RIPROVA_DOPO[0] = riprova
         iss = Path(__file__).with_name("SRE-Setup.iss").read_text(encoding="utf-8")
-        self.assertIn('#define AppVersion "0.9.10"', iss)
+        self.assertIn('#define AppVersion "0.9.11"', iss)
 
 
     def test_097_finestra_app_mai_chrome_silenzioso(self):
         import sara_agente
-        self.assertEqual(sara_agente.VERSIONE, "0.9.10")
+        self.assertEqual(sara_agente.VERSIONE, "0.9.11")
         codice = Path(__file__).with_name("sara_agente.py").read_text(encoding="utf-8")
         # Regressione 0.9.6: apertura in Chrome con token in URL.
         for atteso in ("webview-pulito-", "_messaggio_errore_finestra",
@@ -1128,12 +1128,12 @@ class TestSaraAgente(unittest.TestCase):
         finally:
             sara_agente._hwnd_finestra_app = originale
         iss = Path(__file__).with_name("SRE-Setup.iss").read_text(encoding="utf-8")
-        self.assertIn('#define AppVersion "0.9.10"', iss)
+        self.assertIn('#define AppVersion "0.9.11"', iss)
 
 
     def test_098_approvazione_in_mini_sara(self):
         import sara_agente
-        self.assertEqual(sara_agente.VERSIONE, "0.9.10")
+        self.assertEqual(sara_agente.VERSIONE, "0.9.11")
         mini = Path(__file__).with_name("mini_sara.py").read_text(encoding="utf-8")
         for atteso in ("✓ Approva", "✕ Rifiuta", '"/api/approva"',
                        '"/api/rifiuta"', "finestra_approva", "finestra_rifiuta"):
@@ -1143,7 +1143,7 @@ class TestSaraAgente(unittest.TestCase):
 
     def test_099_approvazione_solo_mini_sara_senza_aprire_app(self):
         import sara_agente
-        self.assertEqual(sara_agente.VERSIONE, "0.9.10")
+        self.assertEqual(sara_agente.VERSIONE, "0.9.11")
         codice = Path(__file__).with_name("sara_agente.py").read_text(encoding="utf-8")
         # La finestra principale si apre solo fuori dal ramo solo_mini.
         self.assertIn("def avvisa_approvazione_in_attesa(solo_mini: bool = False)", codice)
@@ -1192,13 +1192,13 @@ class TestSaraAgente(unittest.TestCase):
             for nome, funzione in originali.items():
                 setattr(sara_agente, nome, funzione)
         iss = Path(__file__).with_name("SRE-Setup.iss").read_text(encoding="utf-8")
-        self.assertIn('#define AppVersion "0.9.10"', iss)
+        self.assertIn('#define AppVersion "0.9.11"', iss)
 
     def test_0910_mini_sara_dinamica_intera_figura_senza_occhi(self):
         import sara_agente
         # Correzione prova dal vivo Marco: via gli occhi inquietanti
         # disegnati sopra l'immagine; si muove l'intera figura.
-        self.assertEqual(sara_agente.VERSIONE, "0.9.10")
+        self.assertEqual(sara_agente.VERSIONE, "0.9.11")
         mini = Path(__file__).with_name("mini_sara.py").read_text(encoding="utf-8")
         for vietato in ("palpebre", "battito occhi", "occhi avatar"):
             self.assertNotIn(vietato, mini)
@@ -1215,7 +1215,7 @@ class TestSaraAgente(unittest.TestCase):
         self.assertIn('"/api/rifiuta"', mini)
         iss = (Path(__file__).with_name("SRE-Setup.iss")
                .read_text(encoding="utf-8"))
-        self.assertIn('#define AppVersion "0.9.10"', iss)
+        self.assertIn('#define AppVersion "0.9.11"', iss)
 
 
     def test_0910_fotogrammi_animati_approvati(self):
@@ -1227,6 +1227,47 @@ class TestSaraAgente(unittest.TestCase):
                        '"finito"', '"riposo"', "Niente sfondo"):
             self.assertIn(atteso, mini)
         self.assertNotIn("palpebr", mini.lower().split("esegui_overlay")[1])
+
+    def test_0911_foto_schermo_solo_livello3_ponte_autorizzate(self):
+        scade = (datetime.now(timezone.utc) + timedelta(minutes=5)).isoformat()
+        piano = {"tipo": "controllo_pc", "titolo": "prova",
+                 "azioni": [{"tipo": "screenshot_verifica"},
+                            {"tipo": "mouse_clic", "x_percento": 50,
+                             "y_percento": 50, "etichetta": "campo"}]}
+        # Autorizzate + Livello 3 + Ponte: foto sì.
+        with tempfile.TemporaryDirectory() as temporanea:
+            app, _ = self._app_ponte(temporanea, lambda *a, **k: {"ok": True})
+            avviati = []
+            app._avvia_piano_controllo = lambda azioni, compito, sv: avviati.append(
+                ([a["tipo"] for a in azioni], sv))
+            dati = app.avvia_sessione_controllo(3, 15, True, True)
+            self.assertTrue(dati["controllo"]["foto_schermo_sara"])
+            app._compito_remoto({**piano, "id": "foto123456", "scade_il": scade},
+                                sorgente="ponte")
+            self.assertEqual(avviati, [(["screenshot_verifica", "mouse_clic"], True)])
+            # STOP revoca anche le foto.
+            app.stop()
+            self.assertFalse(app.istantanea()["controllo"]["attiva"])
+        # Stessa autorizzazione ma via Cloudflare: foto no, azione tolta.
+        with tempfile.TemporaryDirectory() as temporanea:
+            app, _ = self._app_ponte(temporanea, lambda *a, **k: {"ok": True})
+            avviati = []
+            app._avvia_piano_controllo = lambda azioni, compito, sv: avviati.append(
+                ([a["tipo"] for a in azioni], sv))
+            app.avvia_sessione_controllo(3, 15, True, True)
+            app._compito_remoto({**piano, "id": "foto654321", "scade_il": scade},
+                                sorgente="cloudflare")
+            self.assertEqual(avviati, [(["mouse_clic"], False)])
+        # Livello 2: autorizzazione forzata a no.
+        with tempfile.TemporaryDirectory() as temporanea:
+            app, _ = self._app_ponte(temporanea, lambda *a, **k: {"ok": True})
+            dati = app.avvia_sessione_controllo(2, 15, True, True)
+            self.assertFalse(dati["controllo"]["foto_schermo_sara"])
+        html = Path(__file__).with_name("interfaccia.html").read_text(encoding="utf-8")
+        for atteso in ("Foto schermo per Sara", "solo Livello 3",
+                       "mai Cloudflare", "cancellate subito dopo la lettura",
+                       "checkFotoSchermo"):
+            self.assertIn(atteso, html)
 
 
 if __name__ == "__main__":

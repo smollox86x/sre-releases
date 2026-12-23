@@ -62,7 +62,7 @@ from mini_sara import (AVATAR_MINI_SARA_BASE64, AVATAR_MINI_SARA_PNG_BASE64,
                        PAGINA_MINI_SARA, esegui_overlay_mini_sara)
 
 
-VERSIONE = "0.9.10"
+VERSIONE = "0.9.11"
 NOME_APP = "S.R.E. — Sara Radiance Entity"
 FRASE_APP = "Una luce che collega, non comanda."
 MAX_ELEMENTI_CARTELLA = 500
@@ -2138,11 +2138,18 @@ class ApplicazioneSRE:
         return {"attiva": True, "livello": sessione["livello"],
                 "minuti_restanti": max(0, round((sessione["scade_il"] - time.time()) / 60, 1)),
                 "screenshot_verifica": sessione["screenshot_verifica"],
+                "foto_schermo_sara": bool(sessione.get("foto_schermo_sara")),
                 "in_corso": self._controllo_in_corso,
                 "ultimo_piano": dict(self._ultimo_piano_controllo)}
 
     def avvia_sessione_controllo(self, livello: int = 3, minuti: int = 15,
-                                 screenshot_verifica: bool = True) -> dict:
+                                 screenshot_verifica: bool = False,
+                                 foto_schermo_sara: bool = False) -> dict:
+        # 0.9.11: foto schermo solo con autorizzazione esplicita di Marco,
+        # solo Livello 3 e solo via Telefono ponte (Tailscale). Mai
+        # Cloudflare, mai di default, STOP/chiusura revocano subito.
+        foto_schermo_sara = bool(foto_schermo_sara) and int(livello) == 3
+        screenshot_verifica = bool(screenshot_verifica) and foto_schermo_sara
         livello = int(livello); minuti = int(minuti)
         if livello not in (1, 2, 3):
             raise ValueError("Livello controllo non valido (1 finestre, 2 mouse/tastiera, 3 file).")
@@ -2154,10 +2161,11 @@ class ApplicazioneSRE:
             self._stop_controllo.clear()
             self.sessione_controllo = {"livello": livello, "minuti": minuti,
                                        "scade_il": time.time() + minuti * 60,
-                                       "screenshot_verifica": bool(screenshot_verifica)}
+                                       "screenshot_verifica": bool(screenshot_verifica),
+                                       "foto_schermo_sara": foto_schermo_sara}
             self.controllo.aggiungi_registro(
                 f"Sessione controllo attivata da Marco: livello {livello}, {minuti} minuti, "
-                f"screenshot verifica {'sì' if screenshot_verifica else 'no'}. STOP revoca subito.")
+                f"foto schermo per Sara {'autorizzate via Telefono ponte' if foto_schermo_sara else 'no'}. STOP revoca subito.")
             self._salva_registro()
         if livello == 3:
             # Idea di Marco: S.R.E. si riduce e Mini Sara vera resta
@@ -2203,6 +2211,13 @@ class ApplicazioneSRE:
                 cartella_autorizzata=self.collegamento.get("cartella_autorizzata"),
                 registra=lambda m: None)
             self._esecutore_controllo = esecutore
+            if screenshot_verifica:
+                # Foto "prima": solo in memoria, torna solo via Ponte e
+                # il Ponte la cancella dopo la prima lettura di Sara.
+                self.aggiorna_mini_sara("Guardo lo schermo prima di agire, Marco.")
+                esiti.append({"azione": 0, "tipo": "screenshot_verifica",
+                              "momento": "prima",
+                              **esecutore.esegui({"tipo": "screenshot_verifica"})})
             for numero, azione in enumerate(azioni, 1):
                 if self._stop_controllo.is_set() or self.controllo.fermato:
                     raise RuntimeError("STOP: piano interrotto.")
@@ -2221,6 +2236,7 @@ class ApplicazioneSRE:
             if screenshot_verifica and not any(a["tipo"] == "screenshot_verifica" for a in azioni):
                 self.aggiorna_mini_sara("Controllo lo schermo per verificare, Marco.")
                 esiti.append({"azione": len(azioni) + 1, "tipo": "screenshot_verifica",
+                              "momento": "dopo",
                               **esecutore.esegui({"tipo": "screenshot_verifica"})})
             with self.blocco:
                 self._ultimo_piano_controllo = {"stato": "completato", "azioni": len(azioni)}
@@ -2414,18 +2430,26 @@ class ApplicazioneSRE:
                     self._invia_risultato_remoto(compito, "errore", None, str(errore))
                 return
             sessione = self.stato_sessione_controllo()
-            # screenshot_verifica false onorato da entrambe le parti: se lo
-            # spegne Marco nella sessione o lo spegne il compito, niente
-            # screenshot finale, anche con approvazione separata.
-            screenshot_verifica = (
-                (sessione.get("screenshot_verifica", True) if sessione.get("attiva") else True)
+            # 0.9.11: foto schermo SOLO se Marco le ha autorizzate in
+            # questa sessione Livello 3, SOLO via Telefono ponte
+            # (Tailscale), mai Cloudflare. Senza autorizzazione anche
+            # le azioni screenshot_verifica del piano vengono tolte.
+            foto_autorizzate = bool(
+                sessione.get("attiva") and sessione.get("livello") == 3
+                and sessione.get("foto_schermo_sara")
+                and sorgente == "ponte"
                 and dati.get("screenshot_verifica", True) is not False)
+            screenshot_verifica = foto_autorizzate
+            if not foto_autorizzate:
+                azioni = [a for a in azioni
+                          if a["tipo"] != "screenshot_verifica"]
             titolo_piano = str(dati.get("titolo", "controllo PC"))[:120]
             compito = Compito(f"Sara chiede: {titolo_piano}",
                               descrivi_piano_controllo(azioni)
                               + (f"\n\n⚠️ Conferma separata richiesta: {', '.join(motivi)}." if motivi else "")
                               + f"\n\nLivello richiesto: {livello}."
-                              + ("" if screenshot_verifica else "\nScreenshot di verifica: no."),
+                              + ("\n📷 Foto schermo autorizzate: prima e dopo, solo via Telefono ponte, cancellate dopo la lettura."
+                                 if screenshot_verifica else "\nFoto schermo: no."),
                               lambda: "Piano controllo avviato.",
                               origine="Sara", sorgente=sorgente, id_remoto=task_id, scade_il=scade)
             dentro_sessione = (sessione.get("attiva") and sessione.get("livello", 0) >= livello
@@ -3138,7 +3162,8 @@ def crea_server(app: ApplicazioneSRE, token: str, coda_scelta_cartella: "queue.Q
                 elif percorso.path == "/api/avvia-sessione-controllo":
                     risultato = app.avvia_sessione_controllo(
                         int(dati.get("livello", 3)), int(dati.get("minuti", 15)),
-                        bool(dati.get("screenshot_verifica", True)))
+                        bool(dati.get("screenshot_verifica", False)),
+                        bool(dati.get("foto_schermo_sara", False)))
                 elif percorso.path == "/api/chiudi-sessione-controllo":
                     risultato = app.chiudi_sessione_controllo()
                 elif percorso.path == "/api/annulla-operazione-file":
