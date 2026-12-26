@@ -4,10 +4,10 @@ Agente locale Sara per il PC Windows di Marco.
 
 > **Una luce che collega, non comanda.**
 
-**Versione:** 0.9.13 (app Windows .exe, vedi README-EXE.md)  
+**Versione:** 0.9.14 (app Windows .exe, vedi README-EXE.md)  
 **Stato:** v0.5 collegamento Sara provato sul Vapex. La v0.6 è un'app installabile una tantum con icona desktop, avvio senza finestra nera, aggiornamenti approvati da Marco con backup/rollback, programmi consentiti e screenshot con doppia approvazione.
 
-## Aiutante locale v0.9.13
+## Aiutante locale v0.9.14
 
 In **Permessi** c'è la scheda **Aiutante locale** con interruttore grande e
 persistente. È **spento di default**: finché Marco non lo accende, nessun
@@ -24,7 +24,7 @@ I compiti `aiutante_locale` sono accettati **solo dal Telefono ponte**
 risposta massima 12000 caratteri. Il modello non riceve accesso a file,
 rete, shell o strumenti da S.R.E.
 
-Formato compito esatto da inviare tramite Ponte:
+Formato compito esatto che Sara invia al Ponte attuale:
 
 ```json
 {
@@ -32,13 +32,25 @@ Formato compito esatto da inviare tramite Ponte:
   "tipo": "aiutante_locale",
   "scade_il": "2026-12-26T10:00:00+01:00",
   "titolo": "Riassumi questo testo",
+  "testo": "Riassumi questo testo",
   "prompt": "Riassumi in tre punti: ..."
 }
 ```
 
-`id`, `tipo`, `scade_il` e `prompt` sono obbligatori; `titolo` è facoltativo
-(massimo 120 caratteri) e la scadenza deve essere entro 15 minuti. Campi
-extra (per esempio modello, URL o strumenti) vengono rifiutati. In caso di
+`id`, `tipo`, `scade_il`, `testo` e `prompt` sono obbligatori per il Ponte
+attuale, che rifiuta compiti senza `azioni` non vuote oppure `testo` non
+vuoto; `testo` può essere uguale al titolo. `titolo` è facoltativo per
+S.R.E. (massimo 120 caratteri) e la scadenza deve essere entro 15 minuti.
+S.R.E. usa solo `prompt`: `testo` è compatibilità col Ponte e viene ignorato.
+
+Quando il Ponte ripassa il compito al Vapex aggiunge il suo envelope
+(`azioni`, `screenshot_verifica`, `destinatario`, `parametri`, `screenshot`,
+`creatoIl`, `scadenzaIl`, `consegnatoIl`, `completato`). Dalla 0.9.14 S.R.E.
+lo accetta solo inerte: `azioni` lista vuota, `screenshot_verifica` e
+`screenshot` false, `destinatario` `vapex`, `parametri` oggetto vuoto,
+`testo` stringa massimo 500 caratteri, tempi numero o null e `completato`
+false. Qualsiasi altro extra — per esempio `model`, `modello`, `url`,
+`tool`, `tools`, `file` o `percorso` — viene rifiutato. In caso di
 successo il risultato torna al Ponte con stato `completato` e risultato
 `{"risposta": "...", "modello": "aiutante-sara", "troncata": false}`.
 Interruttore spento, STOP, sorgente Cloudflare, formato non valido, Ollama

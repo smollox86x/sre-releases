@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""S.R.E. - Sara Radiance Entity, agente locale personale, versione 0.9.13.
+"""S.R.E. - Sara Radiance Entity, agente locale personale, versione 0.9.14.
 
 Interfaccia HTML/CSS/JS locale sull'immagine calda approvata da Marco,
 servita solo su 127.0.0.1 da Python standard library. I valori veri e
@@ -11,9 +11,10 @@ esempio dell'anteprima. Protezioni:
 - interfaccia solo loopback con token; rete in uscita solo verso cimice-cloud e verso il ponte scelto da Marco;
 - nessun comando shell;
 - file solo nella cartella autorizzata, cancellazione solo nel Cestino, nessuna sovrascrittura silenziosa;
-- ogni compito richiede approvazione esplicita, tranne Aiutante locale (0.9.13):
-  interruttore persistente in Permessi, default spento, solo via Telefono ponte,
-  Ollama solo loopback/modello fisso, STOP blocca tutto;
+- ogni compito richiede approvazione esplicita, tranne Aiutante locale (0.9.13,
+  envelope Ponte reale validato in 0.9.14): interruttore persistente in
+  Permessi, default spento, solo via Telefono ponte, Ollama solo
+  loopback/modello fisso, STOP blocca tutto;
 - pulsante STOP che blocca le azioni;
 - voce push-to-talk offline Vosk italiano: microfono solo dopo clic, una frase, nessun audio salvato.
 - Mini Sara 0.9.5/0.9.6: col Livello 3 la finestra principale si riduce a
@@ -67,7 +68,7 @@ from mini_sara import (AVATAR_MINI_SARA_BASE64, AVATAR_MINI_SARA_PNG_BASE64,
                        PAGINA_MINI_SARA, esegui_overlay_mini_sara)
 
 
-VERSIONE = "0.9.13"
+VERSIONE = "0.9.14"
 NOME_APP = "S.R.E. — Sara Radiance Entity"
 FRASE_APP = "Una luce che collega, non comanda."
 MAX_ELEMENTI_CARTELLA = 500
@@ -80,6 +81,15 @@ TIPI_COMPITO_SARA = {"stato_pc", "elenco_cartella", "apri_programma", "screensho
 # Aiutante locale (0.9.13): Ollama solo dentro il Vapex, modello fisso.
 URL_OLLAMA_LOCALE = "http://127.0.0.1:11434/api/generate"
 MODELLO_AIUTANTE_LOCALE = "aiutante-sara"
+# 0.9.14: envelope reale restituito dal Telefono ponte. I campi tecnici
+# sono ammessi solo con i valori inerti validati sotto; prompt resta l'unico
+# contenuto passato a Ollama e testo viene ignorato.
+CAMPI_AIUTANTE_LOCALE = {
+    "id", "tipo", "scade_il", "prompt", "titolo", "azioni",
+    "screenshot_verifica", "destinatario", "testo", "parametri",
+    "screenshot", "creatoIl", "scadenzaIl", "consegnatoIl", "completato",
+}
+MAX_TESTO_ENVELOPE_AIUTANTE_CARATTERI = 500
 MAX_PROMPT_AIUTANTE_CARATTERI = 8000
 MAX_RISPOSTA_AIUTANTE_CARATTERI = 12000
 MAX_RISPOSTA_OLLAMA_BYTE = 262144
@@ -521,6 +531,50 @@ def chiama_aiutante_ollama(prompt: str) -> dict:
         "modello": MODELLO_AIUTANTE_LOCALE,
         "troncata": troncata,
     }
+
+
+def valida_envelope_aiutante_locale(dati: dict) -> Optional[str]:
+    """Valida l'envelope reale del Ponte per aiutante_locale.
+
+    Ritorna None se valido, altrimenti il messaggio d'errore. I campi
+    tecnici aggiunti dal Ponte sono tollerati solo inerti: nessuna azione,
+    nessuno screenshot, nessun parametro e nessun campo libero. In
+    particolare model/modello/url/tool/tools/file/percorso restano rifiutati
+    come qualsiasi altro extra. Il campo testo è solo compatibilità col
+    Ponte e non viene mai usato come prompt.
+    """
+    if set(dati) - CAMPI_AIUTANTE_LOCALE:
+        return ("Formato Aiutante locale non valido: campi non ammessi "
+                "nell'envelope del Telefono ponte.")
+    if "azioni" in dati and dati["azioni"] != []:
+        return ("Formato Aiutante locale non valido: azioni deve essere "
+                "una lista vuota.")
+    for campo in ("screenshot_verifica", "screenshot", "completato"):
+        if campo in dati and dati[campo] is not False:
+            return (f"Formato Aiutante locale non valido: {campo} deve "
+                    "essere false.")
+    if "destinatario" in dati and dati["destinatario"] != "vapex":
+        return ("Formato Aiutante locale non valido: destinatario deve "
+                "essere vapex.")
+    if "parametri" in dati and dati["parametri"] != {}:
+        return ("Formato Aiutante locale non valido: parametri deve "
+                "essere un oggetto vuoto.")
+    if "testo" in dati and (
+            not isinstance(dati["testo"], str)
+            or len(dati["testo"]) > MAX_TESTO_ENVELOPE_AIUTANTE_CARATTERI):
+        return ("Formato Aiutante locale non valido: testo deve essere "
+                f"una stringa di massimo "
+                f"{MAX_TESTO_ENVELOPE_AIUTANTE_CARATTERI} caratteri.")
+    for campo in ("creatoIl", "scadenzaIl", "consegnatoIl"):
+        if campo not in dati or dati[campo] is None:
+            continue
+        valore = dati[campo]
+        if isinstance(valore, bool) or not isinstance(valore, (int, float)) \
+                or valore != valore \
+                or valore in (float("inf"), float("-inf")):
+            return (f"Formato Aiutante locale non valido: {campo} deve "
+                    "essere un numero o null.")
+    return None
 
 
 def _estrai_compiti_ponte(risposta) -> list[dict]:
@@ -2588,12 +2642,10 @@ class ApplicazioneSRE:
                 "Aiutante locale spento in S.R.E.: Marco deve accendere "
                 "l'interruttore in Permessi.")
             return
-        campi_extra = set(dati) - {"id", "tipo", "scade_il", "prompt", "titolo"}
-        if campi_extra:
+        errore_envelope = valida_envelope_aiutante_locale(dati)
+        if errore_envelope:
             self._rifiuta_aiutante_locale(
-                compito, titolo, "errore",
-                "Formato Aiutante locale non valido: sono ammessi solo "
-                "id, tipo, scade_il, prompt e titolo facoltativo.")
+                compito, titolo, "errore", errore_envelope)
             return
         if not isinstance(titolo_grezzo, str) or len(titolo_grezzo) > 120:
             self._rifiuta_aiutante_locale(
