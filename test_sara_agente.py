@@ -898,7 +898,7 @@ class TestSaraAgente(unittest.TestCase):
 
     def test_090_ui_ponte_api_e_versione(self):
         import sara_agente
-        self.assertEqual(sara_agente.VERSIONE, "0.9.14")
+        self.assertEqual(sara_agente.VERSIONE, "0.9.15")
         html = Path(__file__).with_name("interfaccia.html").read_text(encoding="utf-8")
         for atteso in ("Telefono ponte", 'id = "ponteUrl"', 'id = "ponteToken"',
                        "Salva ponte", "Prova ponte", "/api/imposta-ponte",
@@ -945,7 +945,7 @@ class TestSaraAgente(unittest.TestCase):
 
     def test_094_interfaccia_uguale_anteprima_approvata(self):
         import sara_agente
-        self.assertEqual(sara_agente.VERSIONE, "0.9.14")
+        self.assertEqual(sara_agente.VERSIONE, "0.9.15")
         html = Path(__file__).with_name("interfaccia.html").read_text(encoding="utf-8")
         # Layout anteprima approvata: barra alta, moduli, nucleo S, frase,
         # pannelli inclinati, barra inferiore sempre visibile con STOP.
@@ -986,14 +986,14 @@ class TestSaraAgente(unittest.TestCase):
                        "disco_libero", "disco_percento_usato"):
             self.assertIn(chiave, metriche)
         iss = Path(__file__).with_name("SRE-Setup.iss").read_text(encoding="utf-8")
-        self.assertIn('#define AppVersion "0.9.14"', iss)
+        self.assertIn('#define AppVersion "0.9.15"', iss)
 
 
     def test_095_mini_sara_vera_fumetto_e_ciclo_livello3(self):
         import base64
         import sara_agente
         from mini_sara import AVATAR_MINI_SARA_BASE64, PAGINA_MINI_SARA
-        self.assertEqual(sara_agente.VERSIONE, "0.9.14")
+        self.assertEqual(sara_agente.VERSIONE, "0.9.15")
         # Avatar vero incorporato testo base64: WebP trasparente, niente binari repo.
         avatar = base64.b64decode(AVATAR_MINI_SARA_BASE64, validate=True)
         self.assertTrue(avatar.startswith(b"RIFF") and b"WEBP" in avatar[:16])
@@ -1062,11 +1062,11 @@ class TestSaraAgente(unittest.TestCase):
         html = Path(__file__).with_name("interfaccia.html").read_text(encoding="utf-8")
         self.assertIn("Mini Sara vera a corpo intero", html)
         iss = Path(__file__).with_name("SRE-Setup.iss").read_text(encoding="utf-8")
-        self.assertIn('#define AppVersion "0.9.14"', iss)
+        self.assertIn('#define AppVersion "0.9.15"', iss)
 
     def test_096_mini_sara_non_blocca_mai_sre(self):
         import sara_agente
-        self.assertEqual(sara_agente.VERSIONE, "0.9.14")
+        self.assertEqual(sara_agente.VERSIONE, "0.9.15")
         codice = Path(__file__).with_name("sara_agente.py").read_text(encoding="utf-8")
         mini = Path(__file__).with_name("mini_sara.py").read_text(encoding="utf-8")
         # Regressione blocco 0.9.5: niente seconda finestra WebView2,
@@ -1116,12 +1116,12 @@ class TestSaraAgente(unittest.TestCase):
             sara_agente.INDIRIZZO_MINI_SARA[0] = indirizzo
             sara_agente.MINI_SARA_RIPROVA_DOPO[0] = riprova
         iss = Path(__file__).with_name("SRE-Setup.iss").read_text(encoding="utf-8")
-        self.assertIn('#define AppVersion "0.9.14"', iss)
+        self.assertIn('#define AppVersion "0.9.15"', iss)
 
 
     def test_097_finestra_app_mai_chrome_silenzioso(self):
         import sara_agente
-        self.assertEqual(sara_agente.VERSIONE, "0.9.14")
+        self.assertEqual(sara_agente.VERSIONE, "0.9.15")
         codice = Path(__file__).with_name("sara_agente.py").read_text(encoding="utf-8")
         # Regressione 0.9.6: apertura in Chrome con token in URL.
         for atteso in ("webview-pulito-", "_messaggio_errore_finestra",
@@ -1138,12 +1138,12 @@ class TestSaraAgente(unittest.TestCase):
         finally:
             sara_agente._hwnd_finestra_app = originale
         iss = Path(__file__).with_name("SRE-Setup.iss").read_text(encoding="utf-8")
-        self.assertIn('#define AppVersion "0.9.14"', iss)
+        self.assertIn('#define AppVersion "0.9.15"', iss)
 
 
     def test_098_approvazione_in_mini_sara(self):
         import sara_agente
-        self.assertEqual(sara_agente.VERSIONE, "0.9.14")
+        self.assertEqual(sara_agente.VERSIONE, "0.9.15")
         mini = Path(__file__).with_name("mini_sara.py").read_text(encoding="utf-8")
         for atteso in ("✓ Approva", "✕ Rifiuta", '"/api/approva"',
                        '"/api/rifiuta"', "finestra_approva", "finestra_rifiuta"):
@@ -1153,7 +1153,7 @@ class TestSaraAgente(unittest.TestCase):
 
     def test_099_approvazione_solo_mini_sara_senza_aprire_app(self):
         import sara_agente
-        self.assertEqual(sara_agente.VERSIONE, "0.9.14")
+        self.assertEqual(sara_agente.VERSIONE, "0.9.15")
         codice = Path(__file__).with_name("sara_agente.py").read_text(encoding="utf-8")
         # La finestra principale si apre solo fuori dal ramo solo_mini.
         self.assertIn("def avvisa_approvazione_in_attesa(solo_mini: bool = False)", codice)
@@ -1202,13 +1202,13 @@ class TestSaraAgente(unittest.TestCase):
             for nome, funzione in originali.items():
                 setattr(sara_agente, nome, funzione)
         iss = Path(__file__).with_name("SRE-Setup.iss").read_text(encoding="utf-8")
-        self.assertIn('#define AppVersion "0.9.14"', iss)
+        self.assertIn('#define AppVersion "0.9.15"', iss)
 
     def test_0910_mini_sara_dinamica_intera_figura_senza_occhi(self):
         import sara_agente
         # Correzione prova dal vivo Marco: via gli occhi inquietanti
         # disegnati sopra l'immagine; si muove l'intera figura.
-        self.assertEqual(sara_agente.VERSIONE, "0.9.14")
+        self.assertEqual(sara_agente.VERSIONE, "0.9.15")
         mini = Path(__file__).with_name("mini_sara.py").read_text(encoding="utf-8")
         for vietato in ("palpebre", "battito occhi", "occhi avatar"):
             self.assertNotIn(vietato, mini)
@@ -1225,7 +1225,7 @@ class TestSaraAgente(unittest.TestCase):
         self.assertIn('"/api/rifiuta"', mini)
         iss = (Path(__file__).with_name("SRE-Setup.iss")
                .read_text(encoding="utf-8"))
-        self.assertIn('#define AppVersion "0.9.14"', iss)
+        self.assertIn('#define AppVersion "0.9.15"', iss)
 
 
     def test_0910_fotogrammi_animati_approvati(self):
@@ -1292,7 +1292,7 @@ class TestSaraAgente(unittest.TestCase):
         # La vecchia casella minuscola nella riga generica non deve tornare.
         self.assertNotIn('el("label", undefined, "voce-riga")', html)
         agente = Path(__file__).with_name("sara_agente.py").read_text(encoding="utf-8")
-        self.assertIn('VERSIONE = "0.9.14"', agente)
+        self.assertIn('VERSIONE = "0.9.15"', agente)
 
     def _compito_aiutante(self, task_id="aiutante12345", prompt="Riassumi: ciao"):
         return {"id": task_id, "tipo": "aiutante_locale",
@@ -1329,7 +1329,7 @@ class TestSaraAgente(unittest.TestCase):
             self.assertIn(atteso, html)
         codice = Path(sara_agente.__file__).read_text(encoding="utf-8")
         self.assertIn('"/api/imposta-aiutante-locale"', codice)
-        self.assertIn('#define AppVersion "0.9.14"',
+        self.assertIn('#define AppVersion "0.9.15"',
                       Path(__file__).with_name("SRE-Setup.iss")
                       .read_text(encoding="utf-8"))
 
@@ -1517,6 +1517,224 @@ class TestSaraAgente(unittest.TestCase):
         self.assertEqual(esito["risposta"], "Ciao Marco")
         with self.assertRaises(ValueError):
             sara_agente.chiama_aiutante_ollama("x" * 8001)
+
+    def _app_dialogo(self, temporanea, ollama, aperture, chiusure=None):
+        risultati = []
+        def ponte(url, token, percorso, metodo="GET", dati=None):
+            if percorso == "/risultati":
+                risultati.append(dati)
+            return {"compiti": []}
+        percorso = Path(temporanea) / "collegamento.json"
+        app = ApplicazioneSRE(
+            percorso_stato=percorso,
+            trasporto=lambda *a, **k: {"ok": True},
+            trasporto_ponte=ponte, trasporto_ollama=ollama,
+            apri_dialogo=lambda: aperture.append(True) or True,
+            chiudi_dialogo=lambda: (chiusure.append(True)
+                                    if chiusure is not None else None))
+        app.imposta_ponte("192.168.1.50:8765", "token-ponte-segreto")
+        app.imposta_aiutante_locale(True)
+        return app, percorso, risultati
+
+    def test_0915_dialogo_default_persistenza_ui_modulo(self):
+        self.assertEqual(sara_agente.VERSIONE, "0.9.15")
+        with tempfile.TemporaryDirectory() as temporanea:
+            percorso = Path(temporanea) / "collegamento.json"
+            app = ApplicazioneSRE(percorso_stato=percorso)
+            self.assertTrue(
+                app.istantanea()["aiutante_locale"]["mostra_dialogo"])
+            app.imposta_mostra_dialogo_aiutante(False)
+            app2 = ApplicazioneSRE(percorso_stato=percorso)
+            self.assertFalse(
+                app2.istantanea()["aiutante_locale"]["mostra_dialogo"])
+            with self.assertRaises(ValueError):
+                app2.imposta_mostra_dialogo_aiutante("si")
+        html = Path(__file__).with_name("interfaccia.html").read_text(
+            encoding="utf-8")
+        for atteso in ("Mostra finestra dialogo", "checkDialogoAiutante",
+                       "interruttore-dialogo",
+                       "aiutante.mostra_dialogo !== false",
+                       "/api/imposta-dialogo-aiutante",
+                       "Spegnila per i compiti privati"):
+            self.assertIn(atteso, html)
+        modulo = Path(__file__).with_name(
+            "dialogo_aiutante.py").read_text(encoding="utf-8")
+        for atteso in ("Aiutante locale — dialogo Sara",
+                       "Sara assegna il compito:",
+                       "Aiutante sta pensando…", "Aiutante risponde:",
+                       "Compito completato. Risultato inviato a Sara.",
+                       "Puoi chiudere questa finestra quando vuoi.",
+                       "C:\\\\S.R.E.> ", 'wrap="word"',
+                       'testo.config(state="disabled")',
+                       "/api/dialogo-aiutante",
+                       "/api/dialogo-aiutante-chiusa"):
+            self.assertIn(atteso, modulo)
+        self.assertIn('"dialogo_aiutante"',
+                      Path(__file__).with_name("SRE.spec")
+                      .read_text(encoding="utf-8"))
+        self.assertIn('#define AppVersion "0.9.15"',
+                      Path(__file__).with_name("SRE-Setup.iss")
+                      .read_text(encoding="utf-8"))
+
+    def test_0915_dialogo_ciclo_chiusura_riapertura_e_privacy(self):
+        aperture = []
+        iniziato = threading.Event(); rilascia = threading.Event()
+        prompt_segreto = "PROMPT-PRIVATO-0915 <script>non eseguire</script>"
+        risposta_segreta = "RISPOSTA-PRIVATA-0915"
+        def ollama(prompt):
+            iniziato.set(); rilascia.wait(3)
+            return {"risposta": risposta_segreta,
+                    "modello": "aiutante-sara", "troncata": False}
+        with tempfile.TemporaryDirectory() as temporanea:
+            app, percorso, risultati = self._app_dialogo(
+                temporanea, ollama, aperture)
+            app._compito_remoto(self._compito_aiutante(
+                "dialogo-primo", prompt_segreto), sorgente="ponte")
+            self.assertTrue(iniziato.wait(2))
+            stato = app.stato_dialogo_aiutante()
+            self.assertEqual(stato["stato"], "pensando")
+            self.assertEqual(stato["prompt"], prompt_segreto)
+            self.assertEqual(len(aperture), 1)
+            # Chiusura durante compito: finish non riapre.
+            app.segna_dialogo_aiutante_chiusa(stato["seq"])
+            rilascia.set(); app._filo_aiutante.join(2)
+            stato = app.stato_dialogo_aiutante()
+            self.assertEqual(stato["stato"], "completato")
+            self.assertEqual(stato["risposta"], risposta_segreta)
+            self.assertEqual(len(aperture), 1)
+            self.assertEqual(risultati[-1]["stato"], "completato")
+            # Prompt/risposta solo memoria: non persistiti né in snapshot.
+            salvato = percorso.read_text(encoding="utf-8")
+            self.assertNotIn(prompt_segreto, salvato)
+            self.assertNotIn(risposta_segreta, salvato)
+            self.assertNotIn(prompt_segreto, json.dumps(app.istantanea()))
+            self.assertNotIn(risposta_segreta, json.dumps(app.istantanea()))
+            self.assertFalse(any(prompt_segreto in r or risposta_segreta in r
+                                 for r in app.controllo.registro))
+            # Nuovo compito riapre/aggiorna.
+            iniziato.clear(); rilascia.clear()
+            app._compito_remoto(self._compito_aiutante(
+                "dialogo-secondo", "Secondo prompt"), sorgente="ponte")
+            self.assertTrue(iniziato.wait(2))
+            self.assertEqual(len(aperture), 2)
+            self.assertEqual(app.stato_dialogo_aiutante()["prompt"],
+                             "Secondo prompt")
+            rilascia.set(); app._filo_aiutante.join(2)
+
+    def test_0915_dialogo_spento_errore_stop(self):
+        aperture = []; chiusure = []
+        with tempfile.TemporaryDirectory() as temporanea:
+            app, _, risultati = self._app_dialogo(
+                temporanea,
+                lambda prompt: {"risposta": "nascosta",
+                                "modello": "aiutante-sara",
+                                "troncata": False},
+                aperture, chiusure)
+            app.imposta_mostra_dialogo_aiutante(False)
+            app._compito_remoto(self._compito_aiutante(
+                "dialogo-nascosto", "prompt nascosto"), sorgente="ponte")
+            app._filo_aiutante.join(2)
+            self.assertEqual(aperture, [])
+            self.assertEqual(risultati[-1]["stato"], "completato")
+            stato = app.stato_dialogo_aiutante()
+            self.assertEqual(stato["prompt"], "")
+            self.assertEqual(stato["risposta"], "")
+            # Errore visibile se riacceso.
+            app.imposta_mostra_dialogo_aiutante(True)
+            app.trasporto_ollama = lambda prompt: (_ for _ in ()).throw(
+                RuntimeError("Ollama locale non raggiungibile sul Vapex."))
+            app._compito_remoto(self._compito_aiutante(
+                "dialogo-errore", "prompt errore"), sorgente="ponte")
+            app._filo_aiutante.join(2)
+            stato = app.stato_dialogo_aiutante()
+            self.assertEqual(stato["stato"], "errore")
+            self.assertIn("non raggiungibile", stato["messaggio"])
+            self.assertEqual(len(aperture), 1)
+            # STOP durante esecuzione: dialogo fermato, risposta non mostrata.
+            iniziato = threading.Event(); rilascia = threading.Event()
+            def ollama_lento(prompt):
+                iniziato.set(); rilascia.wait(3)
+                return {"risposta": "non mostrare",
+                        "modello": "aiutante-sara", "troncata": False}
+            app.trasporto_ollama = ollama_lento
+            app._compito_remoto(self._compito_aiutante(
+                "dialogo-stop", "prompt stop"), sorgente="ponte")
+            self.assertTrue(iniziato.wait(2))
+            app.stop()
+            self.assertEqual(app.stato_dialogo_aiutante()["stato"], "fermato")
+            rilascia.set(); app._filo_aiutante.join(2)
+            stato = app.stato_dialogo_aiutante()
+            self.assertEqual(stato["stato"], "fermato")
+            self.assertEqual(stato["risposta"], "")
+            self.assertIn("STOP", stato["messaggio"])
+
+    def test_0915_dialogo_endpoint_auth_e_launcher(self):
+        with tempfile.TemporaryDirectory() as temporanea:
+            app = ApplicazioneSRE(
+                percorso_stato=Path(temporanea) / "collegamento.json")
+            app._dialogo_aiutante.update(
+                seq=7, stato="pensando", prompt="prompt endpoint")
+            app._dialogo_seq = 7
+            server = crea_server(app, "token-dialogo", queue.Queue())
+            filo = threading.Thread(target=server.serve_forever, daemon=True)
+            filo.start()
+            try:
+                porta = server.server_address[1]
+                def richiesta(percorso, metodo="GET", corpo=None):
+                    conn = http.client.HTTPConnection(
+                        "127.0.0.1", porta, timeout=3)
+                    conn.request(metodo, percorso,
+                                 body=json.dumps(corpo) if corpo else None,
+                                 headers={"Content-Type": "application/json"})
+                    risposta = conn.getresponse()
+                    dati = json.loads(risposta.read() or b"{}")
+                    conn.close()
+                    return risposta.status, dati
+                codice, _ = richiesta("/api/dialogo-aiutante")
+                self.assertEqual(codice, 403)
+                codice, dati = richiesta(
+                    "/api/dialogo-aiutante?token=token-dialogo")
+                self.assertEqual(codice, 200)
+                self.assertEqual(dati["prompt"], "prompt endpoint")
+                codice, _ = richiesta(
+                    "/api/dialogo-aiutante-chiusa?token=token-dialogo",
+                    "POST", {"seq": 7})
+                self.assertEqual(codice, 200)
+                self.assertEqual(app._dialogo_chiuso_seq, 7)
+                codice, _ = richiesta(
+                    "/api/imposta-dialogo-aiutante?token=token-dialogo",
+                    "POST", {"mostra": False})
+                self.assertEqual(codice, 200)
+                self.assertFalse(app._mostra_dialogo_aiutante())
+            finally:
+                server.shutdown(); server.server_close()
+        # Launcher: argv separato, riuso processo vivo, failure non solleva.
+        vecchio_processo = sara_agente.PROCESSO_DIALOGO_AIUTANTE
+        vecchio_indirizzo = sara_agente.INDIRIZZO_DIALOGO_AIUTANTE[0]
+        try:
+            sara_agente.PROCESSO_DIALOGO_AIUTANTE = None
+            sara_agente.INDIRIZZO_DIALOGO_AIUTANTE[0] = (
+                "http://127.0.0.1:1234/api/dialogo-aiutante?token=x")
+            processo = unittest.mock.Mock()
+            processo.poll.return_value = None
+            with unittest.mock.patch.object(
+                    sara_agente.subprocess, "Popen",
+                    return_value=processo) as popen:
+                self.assertTrue(sara_agente.mostra_dialogo_aiutante())
+                comando = popen.call_args.args[0]
+                self.assertIn("--dialogo-aiutante", comando)
+                self.assertEqual(comando[-1],
+                                 sara_agente.INDIRIZZO_DIALOGO_AIUTANTE[0])
+                self.assertTrue(sara_agente.mostra_dialogo_aiutante())
+                self.assertEqual(popen.call_count, 1)
+            sara_agente.PROCESSO_DIALOGO_AIUTANTE = None
+            with unittest.mock.patch.object(
+                    sara_agente.subprocess, "Popen",
+                    side_effect=OSError("niente finestra")):
+                self.assertFalse(sara_agente.mostra_dialogo_aiutante())
+        finally:
+            sara_agente.PROCESSO_DIALOGO_AIUTANTE = vecchio_processo
+            sara_agente.INDIRIZZO_DIALOGO_AIUTANTE[0] = vecchio_indirizzo
 
 
 

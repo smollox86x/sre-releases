@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""S.R.E. - Sara Radiance Entity, agente locale personale, versione 0.9.14.
+"""S.R.E. - Sara Radiance Entity, agente locale personale, versione 0.9.15.
 
 Interfaccia HTML/CSS/JS locale sull'immagine calda approvata da Marco,
 servita solo su 127.0.0.1 da Python standard library. I valori veri e
@@ -15,6 +15,10 @@ esempio dell'anteprima. Protezioni:
   envelope Ponte reale validato in 0.9.14): interruttore persistente in
   Permessi, default spento, solo via Telefono ponte, Ollama solo
   loopback/modello fisso, STOP blocca tutto;
+- 0.9.15: finestra dialogo Aiutante locale tipo CMD in processo
+  separato, sola lettura: Marco vede prompt e risposta in diretta,
+  stato solo in memoria, interruttore Permessi default acceso per
+  nasconderla nei compiti privati;
 - pulsante STOP che blocca le azioni;
 - voce push-to-talk offline Vosk italiano: microfono solo dopo clic, una frase, nessun audio salvato.
 - Mini Sara 0.9.5/0.9.6: col Livello 3 la finestra principale si riduce a
@@ -64,11 +68,13 @@ from pathlib import Path
 from typing import Callable, Iterable, Optional
 from urllib.parse import parse_qs, urlparse
 
+from dialogo_aiutante import (TITOLO_FINESTRA_DIALOGO,
+                               esegui_dialogo_aiutante)
 from mini_sara import (AVATAR_MINI_SARA_BASE64, AVATAR_MINI_SARA_PNG_BASE64,
                        PAGINA_MINI_SARA, esegui_overlay_mini_sara)
 
 
-VERSIONE = "0.9.14"
+VERSIONE = "0.9.15"
 NOME_APP = "S.R.E. — Sara Radiance Entity"
 FRASE_APP = "Una luce che collega, non comanda."
 MAX_ELEMENTI_CARTELLA = 500
@@ -110,6 +116,11 @@ FINESTRA_APP = None  # finestra pywebview attiva, per riportarla in primo piano
 PROCESSO_MINI_SARA = None
 BLOCCO_PROCESSO_MINI_SARA = threading.Lock()
 INDIRIZZO_MINI_SARA = [None]  # URL /api/mini-sara con token, solo loopback
+# Finestra dialogo Aiutante 0.9.15: processo separato sola lettura,
+# stato dialogo solo memoria, endpoint loopback con stesso token.
+PROCESSO_DIALOGO_AIUTANTE = None
+BLOCCO_PROCESSO_DIALOGO_AIUTANTE = threading.Lock()
+INDIRIZZO_DIALOGO_AIUTANTE = [None]
 MINI_SARA_RIPROVA_DOPO = [0.0]  # cooldown fallback: niente loop di riavvii
 POSIZIONE_MINI_SARA = [None, None]  # x, y correnti overlay, per trascinarla
 RICHIESTA_POSIZIONE_MINI_SARA = {"x": 0, "y": 0, "seq": 0}
@@ -1880,7 +1891,8 @@ class ApplicazioneSRE:
     """Stato dell'app e azioni consentite, tutte in sola lettura."""
 
     def __init__(self, percorso_stato: Optional[Path] = None, trasporto=None,
-                 trasporto_ponte=None, trasporto_ollama=None) -> None:
+                 trasporto_ponte=None, trasporto_ollama=None,
+                 apri_dialogo=None, chiudi_dialogo=None) -> None:
         self.controllo = ControlloSicurezza()
         self.blocco = threading.Lock()
         self.cartella_scelta: Optional[str] = None
@@ -1896,6 +1908,14 @@ class ApplicazioneSRE:
         self._aiutante_in_corso = False
         self._aiutante_generazione = 0
         self._filo_aiutante: Optional[threading.Thread] = None
+        self._apri_dialogo = apri_dialogo or mostra_dialogo_aiutante
+        self._chiudi_dialogo = chiudi_dialogo or chiudi_dialogo_aiutante
+        self._dialogo_seq = 0
+        self._dialogo_chiuso_seq = 0
+        self._dialogo_aiutante = {
+            "seq": 0, "stato": "nessuno", "titolo": "", "prompt": "",
+            "risposta": "", "messaggio": "", "aggiornato_il": time.time(),
+        }
         self._poll_attivo = False
         self._programmi_hash_pubblicato = None
         self._programmi_pubblicati_il = 0.0
@@ -2002,6 +2022,88 @@ class ApplicazioneSRE:
     def _aiutante_acceso(self) -> bool:
         return self.collegamento.get("aiutante_locale_attivo") is True
 
+    def _mostra_dialogo_aiutante(self) -> bool:
+        # Default acceso: solo un False esplicito di Marco la nasconde.
+        return self.collegamento.get("aiutante_locale_mostra_dialogo") is not False
+
+    def stato_dialogo_aiutante(self) -> dict:
+        """Dialogo solo memoria per finestra locale token-protetta."""
+        with self.blocco:
+            if not self._mostra_dialogo_aiutante():
+                return {"seq": self._dialogo_seq, "stato": "nessuno",
+                        "titolo": "", "prompt": "", "risposta": "",
+                        "messaggio": ""}
+            return dict(self._dialogo_aiutante)
+
+    def segna_dialogo_aiutante_chiusa(self, seq) -> dict:
+        """Marco ha chiuso la finestra: non riaprirla per questo compito."""
+        try:
+            seq = int(seq)
+        except (TypeError, ValueError):
+            raise ValueError("Finestra dialogo non valida.") from None
+        with self.blocco:
+            if seq == self._dialogo_seq and seq:
+                self._dialogo_chiuso_seq = seq
+        return {"ok": True}
+
+    def imposta_mostra_dialogo_aiutante(self, mostra: bool) -> dict:
+        if not isinstance(mostra, bool):
+            raise ValueError("Interruttore finestra dialogo non valido.")
+        chiudi = False
+        with self.blocco:
+            precedente = self._mostra_dialogo_aiutante()
+            self.collegamento["aiutante_locale_mostra_dialogo"] = mostra
+            self._salva_collegamento()
+            if not mostra:
+                # Privacy immediata: via prompt/risposta dalla memoria.
+                self._dialogo_aiutante.update(
+                    prompt="", risposta="", messaggio="")
+                chiudi = True
+            if mostra != precedente:
+                self.controllo.aggiungi_registro(
+                    "Finestra dialogo Aiutante locale accesa da Marco."
+                    if mostra else
+                    "Finestra dialogo Aiutante locale spenta da Marco: "
+                    "i compiti restano nascosti.")
+                self._salva_registro()
+        if chiudi:
+            try:
+                self._chiudi_dialogo()
+            except Exception:
+                pass
+        return self.istantanea()
+
+    def _avvia_dialogo_aiutante(self, titolo: str, prompt: str) -> int:
+        """Registra dialogo in memoria e apre finestra; mai bloccante."""
+        with self.blocco:
+            self._dialogo_seq += 1
+            seq = self._dialogo_seq
+            mostra = self._mostra_dialogo_aiutante()
+            self._dialogo_aiutante = {
+                "seq": seq, "stato": "pensando", "titolo": titolo[:120],
+                "prompt": prompt if mostra else "", "risposta": "",
+                "messaggio": "", "aggiornato_il": time.time(),
+            }
+        if mostra and seq != self._dialogo_chiuso_seq:
+            try:
+                self._apri_dialogo()
+            except Exception:
+                pass  # finestra guasta non blocca il compito
+        return seq
+
+    def _aggiorna_dialogo_aiutante(self, seq: int, stato: str,
+                                   risposta: str = "",
+                                   messaggio: str = "") -> None:
+        with self.blocco:
+            if seq != self._dialogo_seq:
+                return
+            mostra = self._mostra_dialogo_aiutante()
+            self._dialogo_aiutante.update(
+                stato=stato,
+                risposta=risposta if mostra else "",
+                messaggio=messaggio if mostra else "",
+                aggiornato_il=time.time())
+
     def stato_aiutante_locale(self) -> dict:
         ultimo = self.collegamento.get("aiutante_locale_ultimo_compito")
         if not isinstance(ultimo, dict):
@@ -2015,6 +2117,7 @@ class ApplicazioneSRE:
             }
         return {
             "acceso": self._aiutante_acceso(),
+            "mostra_dialogo": self._mostra_dialogo_aiutante(),
             "in_corso": self._aiutante_in_corso,
             "modello": MODELLO_AIUTANTE_LOCALE,
             "modelli_su": "Disco D",
@@ -2040,6 +2143,13 @@ class ApplicazioneSRE:
                     if acceso else
                     "Aiutante locale spento da Marco: nessun nuovo compito accettato.")
                 self._salva_registro()
+            dialogo_da_fermare = (not acceso and self._aiutante_in_corso)
+            dialogo_seq = self._dialogo_seq
+        if dialogo_da_fermare:
+            self._aggiorna_dialogo_aiutante(
+                dialogo_seq, "fermato",
+                messaggio="Aiutante locale spento da Marco: "
+                          "risultato non consegnato.")
         return self.istantanea()
 
     def _registra_ultimo_aiutante(self, stato: str, titolo: str,
@@ -2565,7 +2675,8 @@ class ApplicazioneSRE:
         self._invia_risultato_remoto(compito, stato, None, messaggio)
 
     def _esegui_aiutante_locale(self, compito: Compito, prompt: str,
-                                titolo: str, generazione: int) -> None:
+                                titolo: str, generazione: int,
+                                dialogo_seq: int = 0) -> None:
         risultato = None
         errore = ""
         try:
@@ -2609,6 +2720,11 @@ class ApplicazioneSRE:
                     f"Aiutante locale {stato}: {titolo}"
                     + (f" — {messaggio}" if stato != "completato" else ""))
                 self._salva_registro()
+            self._aggiorna_dialogo_aiutante(
+                dialogo_seq, stato,
+                risposta=(risultato or {}).get("risposta", "")
+                if stato == "completato" else "",
+                messaggio="" if stato == "completato" else messaggio)
             self.aggiorna_mini_sara(
                 "Aiutante locale finito, Marco." if stato == "completato"
                 else messaggio,
@@ -2703,10 +2819,11 @@ class ApplicazioneSRE:
         if stato:
             self._rifiuta_aiutante_locale(compito, titolo, stato, messaggio)
             return
+        dialogo_seq = self._avvia_dialogo_aiutante(titolo, prompt)
         self.aggiorna_mini_sara("Aiutante locale al lavoro, Marco.")
         self._filo_aiutante = threading.Thread(
             target=self._esegui_aiutante_locale,
-            args=(compito, prompt, titolo, generazione),
+            args=(compito, prompt, titolo, generazione, dialogo_seq),
             daemon=True, name="sre-aiutante-locale")
         self._filo_aiutante.start()
 
@@ -3366,6 +3483,12 @@ class ApplicazioneSRE:
             if compito:
                 self._invia_risultato_remoto(compito, "fermato", None, "Marco ha premuto STOP localmente.")
             self._salva_registro()
+            dialogo_da_fermare = self._aiutante_in_corso
+            dialogo_seq = self._dialogo_seq
+        if dialogo_da_fermare:
+            self._aggiorna_dialogo_aiutante(
+                dialogo_seq, "fermato",
+                messaggio="STOP premuto da Marco: risultato non consegnato.")
         self.aggiorna_mini_sara("STOP, Marco: tutto fermo e permessi revocati.",
                                 "stop", visibile=False)
         nascondi_mini_sara()
@@ -3435,6 +3558,8 @@ def crea_server(app: ApplicazioneSRE, token: str, coda_scelta_cartella: "queue.Q
                             "image/webp")
             elif percorso.path == "/api/mini-sara":
                 self._invia_json(200, app.stato_mini_sara())
+            elif percorso.path == "/api/dialogo-aiutante":
+                self._invia_json(200, app.stato_dialogo_aiutante())
             elif percorso.path == "/api/stato":
                 self._invia_json(200, app.istantanea())
             elif percorso.path == "/api/screenshot-anteprima":
@@ -3540,6 +3665,12 @@ def crea_server(app: ApplicazioneSRE, token: str, coda_scelta_cartella: "queue.Q
                     if not isinstance(dati.get("acceso"), bool):
                         raise ValueError("Interruttore Aiutante locale non valido.")
                     risultato = app.imposta_aiutante_locale(dati["acceso"])
+                elif percorso.path == "/api/imposta-dialogo-aiutante":
+                    if not isinstance(dati.get("mostra"), bool):
+                        raise ValueError("Interruttore finestra dialogo non valido.")
+                    risultato = app.imposta_mostra_dialogo_aiutante(dati["mostra"])
+                elif percorso.path == "/api/dialogo-aiutante-chiusa":
+                    risultato = app.segna_dialogo_aiutante_chiusa(dati.get("seq"))
                 elif percorso.path == "/api/riattiva":
                     risultato = app.riattiva()
                 else:
@@ -3753,6 +3884,60 @@ def nascondi_mini_sara() -> None:
     threading.Thread(target=_termina, daemon=True,
                      name="mini-sara-chiudi").start()
 
+def dialogo_aiutante_attiva() -> bool:
+    with BLOCCO_PROCESSO_DIALOGO_AIUTANTE:
+        processo = PROCESSO_DIALOGO_AIUTANTE
+    try:
+        return processo is not None and processo.poll() is None
+    except Exception:
+        return False
+
+def mostra_dialogo_aiutante() -> bool:
+    """Apre/riusa finestra dialogo separata; ritorna subito, sempre."""
+    global PROCESSO_DIALOGO_AIUTANTE
+    with BLOCCO_PROCESSO_DIALOGO_AIUTANTE:
+        processo = PROCESSO_DIALOGO_AIUTANTE
+        if processo is not None and processo.poll() is None:
+            return True
+        indirizzo = INDIRIZZO_DIALOGO_AIUTANTE[0]
+        if not indirizzo:
+            return False
+        if in_exe():
+            comando = [sys.executable, "--dialogo-aiutante", indirizzo]
+        else:
+            comando = [sys.executable, str(Path(__file__).resolve()),
+                       "--dialogo-aiutante", indirizzo]
+        opzioni = dict(stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                       stderr=subprocess.DEVNULL, close_fds=True)
+        if sys.platform == "win32":
+            opzioni["creationflags"] = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+        try:
+            PROCESSO_DIALOGO_AIUTANTE = subprocess.Popen(comando, **opzioni)
+            return True
+        except Exception:
+            PROCESSO_DIALOGO_AIUTANTE = None
+            return False
+
+def chiudi_dialogo_aiutante() -> None:
+    """Termina finestra dialogo senza aspettarla nel thread chiamante."""
+    global PROCESSO_DIALOGO_AIUTANTE
+    with BLOCCO_PROCESSO_DIALOGO_AIUTANTE:
+        processo, PROCESSO_DIALOGO_AIUTANTE = PROCESSO_DIALOGO_AIUTANTE, None
+    if processo is None:
+        return
+    def _termina() -> None:
+        try:
+            if processo.poll() is None:
+                processo.terminate()
+                try:
+                    processo.wait(timeout=2)
+                except Exception:
+                    processo.kill()
+        except Exception:
+            pass
+    threading.Thread(target=_termina, daemon=True,
+                     name="dialogo-aiutante-chiudi").start()
+
 def sposta_mini_sara(dx: int, dy: int) -> None:
     """Delta trascinamento: aggiorna solo la richiesta di posizione.
 
@@ -3842,6 +4027,7 @@ def chiudi_finestra_app() -> None:
     """Chiude la finestra in modo pulito: WebView2 rilascia le DLL temporanee
     e PyInstaller rimuove la cartella _MEI senza errore."""
     nascondi_mini_sara()
+    chiudi_dialogo_aiutante()
     finestra = FINESTRA_APP
     if finestra is not None:
         try:
@@ -4209,6 +4395,8 @@ def apri_finestra_propria(indirizzo: str) -> bool:
             POSIZIONE_MINI_SARA[0] = max(0, larghezza_schermo - 330 - 18)
             POSIZIONE_MINI_SARA[1] = max(0, altezza_schermo - 560 - 58)
             INDIRIZZO_MINI_SARA[0] = indirizzo.replace("/?", "/api/mini-sara?", 1)
+            INDIRIZZO_DIALOGO_AIUTANTE[0] = indirizzo.replace(
+                "/?", "/api/dialogo-aiutante?", 1)
             icona = cartella_risorse() / "SRE.ico"
             profilo.mkdir(parents=True, exist_ok=True)
             inizio = time.time()
@@ -4235,6 +4423,11 @@ def apri_finestra_propria(indirizzo: str) -> bool:
     return False
 
 def main() -> int:
+    if "--dialogo-aiutante" in sys.argv:
+        indice = sys.argv.index("--dialogo-aiutante")
+        if indice + 1 >= len(sys.argv):
+            return 2
+        return esegui_dialogo_aiutante(sys.argv[indice + 1])
     if "--mini-sara-overlay" in sys.argv:
         # Processo separato Mini Sara (0.9.6): mai istanza singola/server.
         indice = sys.argv.index("--mini-sara-overlay")
@@ -4245,6 +4438,8 @@ def main() -> int:
         pagina = _leggi_risorsa("interfaccia.html")
         if b"Sara Radiance Entity" not in pagina:
             return 2
+        if TITOLO_FINESTRA_DIALOGO != "Aiutante locale — dialogo Sara":
+            return 4
         if "Mini Sara" not in PAGINA_MINI_SARA or len(AVATAR_MINI_SARA_BASE64) < 10000:
             return 3
         base64.b64decode(AVATAR_MINI_SARA_BASE64, validate=True)
@@ -4335,6 +4530,9 @@ def main() -> int:
     server = crea_server(app, token, coda)
     porta = server.server_address[1]
     indirizzo = f"http://{HOST_LOCALE}:{porta}/?token={token}"
+    INDIRIZZO_MINI_SARA[0] = indirizzo.replace("/?", "/api/mini-sara?", 1)
+    INDIRIZZO_DIALOGO_AIUTANTE[0] = indirizzo.replace(
+        "/?", "/api/dialogo-aiutante?", 1)
     filo = threading.Thread(target=server.serve_forever, daemon=True)
     filo.start()
     try:
@@ -4367,6 +4565,7 @@ def main() -> int:
                 # messaggio chiaro e gia stato mostrato; uscita pulita
                 # (overlay Mini Sara compreso) cosi l'icona riparte da zero.
                 nascondi_mini_sara()
+                chiudi_dialogo_aiutante()
             else:
                 # Solo sviluppo: browser predefinito.
                 webbrowser.open(indirizzo)
@@ -4376,6 +4575,7 @@ def main() -> int:
         pass
     finally:
         nascondi_mini_sara()
+        chiudi_dialogo_aiutante()
         server.shutdown()
         server.server_close()
         try:

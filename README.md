@@ -4,10 +4,10 @@ Agente locale Sara per il PC Windows di Marco.
 
 > **Una luce che collega, non comanda.**
 
-**Versione:** 0.9.14 (app Windows .exe, vedi README-EXE.md)  
+**Versione:** 0.9.15 (app Windows .exe, vedi README-EXE.md)  
 **Stato:** v0.5 collegamento Sara provato sul Vapex. La v0.6 è un'app installabile una tantum con icona desktop, avvio senza finestra nera, aggiornamenti approvati da Marco con backup/rollback, programmi consentiti e screenshot con doppia approvazione.
 
-## Aiutante locale v0.9.14
+## Aiutante locale v0.9.15
 
 In **Permessi** c'è la scheda **Aiutante locale** con interruttore grande e
 persistente. È **spento di default**: finché Marco non lo accende, nessun
@@ -56,6 +56,18 @@ successo il risultato torna al Ponte con stato `completato` e risultato
 Interruttore spento, STOP, sorgente Cloudflare, formato non valido, Ollama
 spento o modello assente producono un errore chiaro alla stessa sorgente,
 senza chiamare Ollama quando il rifiuto è preventivo.
+
+Dalla 0.9.15, quando un compito viene accettato, S.R.E. apre
+automaticamente la finestra separata **Aiutante locale — dialogo Sara**,
+tipo CMD e di sola lettura: Marco vede il prompt completo di Sara,
+**Aiutante sta pensando…**, poi la risposta completa oppure errore/STOP.
+La finestra resta aperta finché Marco la chiude; chiuderla durante un
+compito non la riapre per quel compito, il prossimo compito la riapre.
+In Permessi l'interruttore **Mostra finestra dialogo** è acceso di
+default e persistente: spegnendolo i compiti funzionano nascosti, utile
+per quelli privati. Prompt e risposta del dialogo restano solo in
+memoria: nessun file/log, niente in `collegamento.json`, Registro o
+ultimo compito; endpoint solo loopback con token esistente.
 
 ## Correzione v0.6.3
 - L'installer chiude la S.R.E. precedente ancora accesa in background: senza, la nuova apertura riusava la vecchia sessione (es. restava la 0.6.1). Aggiunto pulsante **Chiudi S.R.E.** e chiusura automatica della versione diversa all'avvio.

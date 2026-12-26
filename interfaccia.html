@@ -227,6 +227,14 @@ th{color:var(--oro);font-size:clamp(9px,.62cqw,12px);letter-spacing:.12em;text-t
 .aiutante-dati{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:.6cqw;margin-top:.85cqw}
 .aiutante-dati div{border:1px solid rgba(87,230,255,.38);background:rgba(6,16,30,.72);padding:.65cqw;overflow-wrap:anywhere}
 .aiutante-dati small{display:block;color:var(--ciano);letter-spacing:.14em;text-transform:uppercase;margin-bottom:.25cqw}
+.dialogo-riga{display:flex;gap:12px;align-items:flex-start;cursor:pointer;color:var(--sabbia);line-height:1.45;margin-top:.85cqw;border-top:1px dotted rgba(87,230,255,.35);padding-top:.85cqw}
+.dialogo-riga>span{flex:1;min-width:0}
+.dialogo-riga input.interruttore-dialogo{appearance:none;-webkit-appearance:none;flex:0 0 auto;width:56px;height:32px;margin:2px 0 0;padding:0;border-radius:999px;position:relative;cursor:pointer;border:2px solid rgba(87,230,255,.65);background:rgba(4,10,20,.92);box-shadow:inset 0 0 10px rgba(0,0,0,.55);transition:background .18s,border-color .18s,box-shadow .18s}
+.dialogo-riga input.interruttore-dialogo::before{content:"";position:absolute;left:3px;top:3px;width:22px;height:22px;border-radius:50%;background:linear-gradient(180deg,#fff6e8,#cfe3ee);box-shadow:0 2px 8px rgba(0,0,0,.55);transition:transform .18s}
+.dialogo-riga input.interruttore-dialogo:checked{border-color:#8fe3a0;background:linear-gradient(135deg,#22c55e,#0e7a3d);box-shadow:0 0 14px rgba(80,255,150,.4)}
+.dialogo-riga input.interruttore-dialogo:checked::before{transform:translateX(24px)}
+.dialogo-riga input.interruttore-dialogo:focus-visible{outline:3px solid var(--oro);outline-offset:3px}
+.dialogo-titolo{display:block;font-weight:800;color:#fff3da}
 
 .anteprima-shot{position:absolute;inset:4% 7%;z-index:60;display:none;flex-direction:column;gap:.7cqw;
  background:rgba(8,16,28,.98);border:2px solid var(--ambra);padding:1cqw;box-shadow:0 0 4cqw rgba(255,160,50,.5)}
@@ -557,6 +565,21 @@ function contenutoCassetto(sezione, dati){
       "Percorso: Sara → Telefono ponte → S.R.E. → Ollama locale", "testo"));
     aiutanteBox.append(el("p",
       "Spegnendo l’interruttore, Sara non potrà più assegnare compiti all’aiutante. Il pulsante STOP blocca tutto subito.", "testo"));
+    const rigaDialogo = el("label", undefined, "dialogo-riga");
+    const interruttoreDialogo = document.createElement("input");
+    interruttoreDialogo.type = "checkbox";
+    interruttoreDialogo.id = "checkDialogoAiutante";
+    interruttoreDialogo.className = "interruttore-dialogo";
+    interruttoreDialogo.checked = aiutante.mostra_dialogo !== false;
+    interruttoreDialogo.setAttribute("aria-label", "Mostra finestra dialogo Aiutante locale");
+    interruttoreDialogo.addEventListener("change", () =>
+      esegui("/api/imposta-dialogo-aiutante", {mostra: interruttoreDialogo.checked}));
+    const testoDialogo = el("span");
+    testoDialogo.append(el("span", "Mostra finestra dialogo", "dialogo-titolo"));
+    testoDialogo.append(el("span",
+      "Quando Sara assegna un compito, si apre una finestra tipo CMD dove vedi la richiesta e la risposta dell’aiutante. Spegnila per i compiti privati: il compito funziona lo stesso, ma resta nascosto."));
+    rigaDialogo.append(interruttoreDialogo, testoDialogo);
+    aiutanteBox.append(rigaDialogo);
     box.append(aiutanteBox);
     const coll = dati.collegamento || {};
     const sezione = el("div", undefined, "voce-box");
