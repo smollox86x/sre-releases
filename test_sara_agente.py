@@ -8,6 +8,7 @@ import threading
 import time
 from datetime import datetime, timedelta, timezone
 import unittest
+import unittest.mock
 import urllib.error
 from pathlib import Path
 
@@ -15,6 +16,7 @@ import hashlib
 import io
 import zipfile
 
+import sara_agente
 from sara_agente import (
     ApplicazioneSRE,
     controlla_manifest,
@@ -341,8 +343,13 @@ class TestSaraAgente(unittest.TestCase):
             self.assertEqual(chiamate.count("/sre/device/poll"), 5)
             app.stop()
             prima = len(chiamate)
+            programmi_prima = chiamate.count("/sre/device/programs")
             app.controlla_cloud_una_volta()
-            self.assertEqual(len(chiamate), prima)  # STOP: niente poll cloud
+            # STOP 0.9.13: un solo poll per rifiutare Aiutante locale alla
+            # sorgente; nessuna pubblicazione né altro compito eseguito.
+            self.assertEqual(len(chiamate), prima + 1)
+            self.assertEqual(chiamate[-1], "/sre/device/poll")
+            self.assertEqual(chiamate.count("/sre/device/programs"), programmi_prima)
             app.riattiva()
         # Backoff: errore 429 raddoppia l'attesa fino a 5 minuti.
         def trasporto_429(percorso, metodo="GET", dati=None, device_id="", segreto=""):
@@ -664,10 +671,12 @@ class TestSaraAgente(unittest.TestCase):
             self.assertTrue(marcatore.exists())
 
     # --- 0.9.0 Telefono ponte: sorgente parallela a Cloudflare ---
-    def _app_ponte(self, temporanea, trasporto_ponte, trasporto_cloud=None):
+    def _app_ponte(self, temporanea, trasporto_ponte, trasporto_cloud=None,
+                   trasporto_ollama=None):
         stato = Path(temporanea) / "collegamento.json"
         app = ApplicazioneSRE(stato, trasporto_cloud or (lambda *a, **k: {"ok": True}),
-                              trasporto_ponte=trasporto_ponte)
+                              trasporto_ponte=trasporto_ponte,
+                              trasporto_ollama=trasporto_ollama)
         app.imposta_ponte("192.168.1.50:8765", "token-ponte-segreto")
         return app, stato
 
@@ -744,11 +753,12 @@ class TestSaraAgente(unittest.TestCase):
             self.assertIn("429", app.istantanea()["ponte"]["errore"])
             with self.assertRaises(RuntimeError):
                 app.prova_ponte()
-            # STOP ferma anche il ponte: nessuna nuova richiesta.
+            # STOP: polling ristretto solo per rifiutare Aiutante locale;
+            # nessun altro compito viene eseguito (vedi test 0.9.13).
             app.stop()
             prima = len(chiamate)
-            self.assertEqual(app.controlla_ponte_una_volta(), 2)
-            self.assertEqual(len(chiamate), prima)
+            app.controlla_ponte_una_volta()
+            self.assertEqual(len(chiamate), prima + 1)
             with self.assertRaises(RuntimeError):
                 app.prova_ponte()
             app.riattiva()
@@ -888,7 +898,7 @@ class TestSaraAgente(unittest.TestCase):
 
     def test_090_ui_ponte_api_e_versione(self):
         import sara_agente
-        self.assertEqual(sara_agente.VERSIONE, "0.9.12")
+        self.assertEqual(sara_agente.VERSIONE, "0.9.13")
         html = Path(__file__).with_name("interfaccia.html").read_text(encoding="utf-8")
         for atteso in ("Telefono ponte", 'id = "ponteUrl"', 'id = "ponteToken"',
                        "Salva ponte", "Prova ponte", "/api/imposta-ponte",
@@ -935,7 +945,7 @@ class TestSaraAgente(unittest.TestCase):
 
     def test_094_interfaccia_uguale_anteprima_approvata(self):
         import sara_agente
-        self.assertEqual(sara_agente.VERSIONE, "0.9.12")
+        self.assertEqual(sara_agente.VERSIONE, "0.9.13")
         html = Path(__file__).with_name("interfaccia.html").read_text(encoding="utf-8")
         # Layout anteprima approvata: barra alta, moduli, nucleo S, frase,
         # pannelli inclinati, barra inferiore sempre visibile con STOP.
@@ -976,14 +986,14 @@ class TestSaraAgente(unittest.TestCase):
                        "disco_libero", "disco_percento_usato"):
             self.assertIn(chiave, metriche)
         iss = Path(__file__).with_name("SRE-Setup.iss").read_text(encoding="utf-8")
-        self.assertIn('#define AppVersion "0.9.12"', iss)
+        self.assertIn('#define AppVersion "0.9.13"', iss)
 
 
     def test_095_mini_sara_vera_fumetto_e_ciclo_livello3(self):
         import base64
         import sara_agente
         from mini_sara import AVATAR_MINI_SARA_BASE64, PAGINA_MINI_SARA
-        self.assertEqual(sara_agente.VERSIONE, "0.9.12")
+        self.assertEqual(sara_agente.VERSIONE, "0.9.13")
         # Avatar vero incorporato testo base64: WebP trasparente, niente binari repo.
         avatar = base64.b64decode(AVATAR_MINI_SARA_BASE64, validate=True)
         self.assertTrue(avatar.startswith(b"RIFF") and b"WEBP" in avatar[:16])
@@ -1052,11 +1062,11 @@ class TestSaraAgente(unittest.TestCase):
         html = Path(__file__).with_name("interfaccia.html").read_text(encoding="utf-8")
         self.assertIn("Mini Sara vera a corpo intero", html)
         iss = Path(__file__).with_name("SRE-Setup.iss").read_text(encoding="utf-8")
-        self.assertIn('#define AppVersion "0.9.12"', iss)
+        self.assertIn('#define AppVersion "0.9.13"', iss)
 
     def test_096_mini_sara_non_blocca_mai_sre(self):
         import sara_agente
-        self.assertEqual(sara_agente.VERSIONE, "0.9.12")
+        self.assertEqual(sara_agente.VERSIONE, "0.9.13")
         codice = Path(__file__).with_name("sara_agente.py").read_text(encoding="utf-8")
         mini = Path(__file__).with_name("mini_sara.py").read_text(encoding="utf-8")
         # Regressione blocco 0.9.5: niente seconda finestra WebView2,
@@ -1106,12 +1116,12 @@ class TestSaraAgente(unittest.TestCase):
             sara_agente.INDIRIZZO_MINI_SARA[0] = indirizzo
             sara_agente.MINI_SARA_RIPROVA_DOPO[0] = riprova
         iss = Path(__file__).with_name("SRE-Setup.iss").read_text(encoding="utf-8")
-        self.assertIn('#define AppVersion "0.9.12"', iss)
+        self.assertIn('#define AppVersion "0.9.13"', iss)
 
 
     def test_097_finestra_app_mai_chrome_silenzioso(self):
         import sara_agente
-        self.assertEqual(sara_agente.VERSIONE, "0.9.12")
+        self.assertEqual(sara_agente.VERSIONE, "0.9.13")
         codice = Path(__file__).with_name("sara_agente.py").read_text(encoding="utf-8")
         # Regressione 0.9.6: apertura in Chrome con token in URL.
         for atteso in ("webview-pulito-", "_messaggio_errore_finestra",
@@ -1128,12 +1138,12 @@ class TestSaraAgente(unittest.TestCase):
         finally:
             sara_agente._hwnd_finestra_app = originale
         iss = Path(__file__).with_name("SRE-Setup.iss").read_text(encoding="utf-8")
-        self.assertIn('#define AppVersion "0.9.12"', iss)
+        self.assertIn('#define AppVersion "0.9.13"', iss)
 
 
     def test_098_approvazione_in_mini_sara(self):
         import sara_agente
-        self.assertEqual(sara_agente.VERSIONE, "0.9.12")
+        self.assertEqual(sara_agente.VERSIONE, "0.9.13")
         mini = Path(__file__).with_name("mini_sara.py").read_text(encoding="utf-8")
         for atteso in ("✓ Approva", "✕ Rifiuta", '"/api/approva"',
                        '"/api/rifiuta"', "finestra_approva", "finestra_rifiuta"):
@@ -1143,7 +1153,7 @@ class TestSaraAgente(unittest.TestCase):
 
     def test_099_approvazione_solo_mini_sara_senza_aprire_app(self):
         import sara_agente
-        self.assertEqual(sara_agente.VERSIONE, "0.9.12")
+        self.assertEqual(sara_agente.VERSIONE, "0.9.13")
         codice = Path(__file__).with_name("sara_agente.py").read_text(encoding="utf-8")
         # La finestra principale si apre solo fuori dal ramo solo_mini.
         self.assertIn("def avvisa_approvazione_in_attesa(solo_mini: bool = False)", codice)
@@ -1192,13 +1202,13 @@ class TestSaraAgente(unittest.TestCase):
             for nome, funzione in originali.items():
                 setattr(sara_agente, nome, funzione)
         iss = Path(__file__).with_name("SRE-Setup.iss").read_text(encoding="utf-8")
-        self.assertIn('#define AppVersion "0.9.12"', iss)
+        self.assertIn('#define AppVersion "0.9.13"', iss)
 
     def test_0910_mini_sara_dinamica_intera_figura_senza_occhi(self):
         import sara_agente
         # Correzione prova dal vivo Marco: via gli occhi inquietanti
         # disegnati sopra l'immagine; si muove l'intera figura.
-        self.assertEqual(sara_agente.VERSIONE, "0.9.12")
+        self.assertEqual(sara_agente.VERSIONE, "0.9.13")
         mini = Path(__file__).with_name("mini_sara.py").read_text(encoding="utf-8")
         for vietato in ("palpebre", "battito occhi", "occhi avatar"):
             self.assertNotIn(vietato, mini)
@@ -1215,7 +1225,7 @@ class TestSaraAgente(unittest.TestCase):
         self.assertIn('"/api/rifiuta"', mini)
         iss = (Path(__file__).with_name("SRE-Setup.iss")
                .read_text(encoding="utf-8"))
-        self.assertIn('#define AppVersion "0.9.12"', iss)
+        self.assertIn('#define AppVersion "0.9.13"', iss)
 
 
     def test_0910_fotogrammi_animati_approvati(self):
@@ -1282,7 +1292,165 @@ class TestSaraAgente(unittest.TestCase):
         # La vecchia casella minuscola nella riga generica non deve tornare.
         self.assertNotIn('el("label", undefined, "voce-riga")', html)
         agente = Path(__file__).with_name("sara_agente.py").read_text(encoding="utf-8")
-        self.assertIn('VERSIONE = "0.9.12"', agente)
+        self.assertIn('VERSIONE = "0.9.13"', agente)
+
+    def _compito_aiutante(self, task_id="aiutante12345", prompt="Riassumi: ciao"):
+        return {"id": task_id, "tipo": "aiutante_locale",
+                "scade_il": (datetime.now(timezone.utc)
+                             + timedelta(minutes=5)).isoformat(),
+                "titolo": "Riassunto breve", "prompt": prompt}
+
+    def test_0913_aiutante_default_spento_persistenza_ui_api(self):
+        with tempfile.TemporaryDirectory() as temporanea:
+            percorso = Path(temporanea) / "collegamento.json"
+            app = ApplicazioneSRE(percorso_stato=percorso)
+            stato = app.istantanea()["aiutante_locale"]
+            self.assertFalse(stato["acceso"])
+            self.assertEqual(stato["modello"], "aiutante-sara")
+            self.assertEqual(stato["modelli_su"], "Disco D")
+            self.assertIsNone(stato["ultimo_compito"])
+            app.imposta_aiutante_locale(True)
+            app2 = ApplicazioneSRE(percorso_stato=percorso)
+            self.assertTrue(app2.istantanea()["aiutante_locale"]["acceso"])
+            # STOP/riattiva non cambia la scelta dell'interruttore.
+            app2.stop(); app2.riattiva()
+            self.assertTrue(app2.istantanea()["aiutante_locale"]["acceso"])
+            app2.imposta_aiutante_locale(False)
+            app2.stop(); app2.riattiva()
+            self.assertFalse(app2.istantanea()["aiutante_locale"]["acceso"])
+            with self.assertRaises(ValueError):
+                app2.imposta_aiutante_locale("si")
+        html = Path(__file__).with_name("interfaccia.html").read_text(encoding="utf-8")
+        for atteso in ("Aiutante locale", "checkAiutanteLocale",
+                       "interruttore-aiutante", "Acceso · pronto sul Vapex",
+                       "Sara → Telefono ponte → S.R.E. → Ollama locale",
+                       "/api/imposta-aiutante-locale", "Ultimo compito",
+                       "nessun Livello 3", "STOP blocca tutto subito"):
+            self.assertIn(atteso, html)
+        codice = Path(sara_agente.__file__).read_text(encoding="utf-8")
+        self.assertIn('"/api/imposta-aiutante-locale"', codice)
+        self.assertIn('#define AppVersion "0.9.13"',
+                      Path(__file__).with_name("SRE-Setup.iss")
+                      .read_text(encoding="utf-8"))
+
+    def test_0913_aiutante_rifiuti_senza_chiamare_ollama(self):
+        risultati = []
+        def ponte(url, token, percorso, metodo="GET", dati=None):
+            if percorso == "/risultati":
+                risultati.append(dati)
+            return {"compiti": []}
+        chiamate_ollama = []
+        def ollama(prompt):
+            chiamate_ollama.append(prompt)
+            return {"risposta": "ok", "modello": "aiutante-sara", "troncata": False}
+        with tempfile.TemporaryDirectory() as temporanea:
+            def cloud(percorso, metodo="GET", dati=None, device_id="", segreto=""):
+                if percorso == "/sre/device/result":
+                    risultati.append(dati)
+                return {"ok": True}
+            app, _ = self._app_ponte(temporanea, ponte, cloud,
+                                     trasporto_ollama=ollama)
+            # Spento.
+            app._compito_remoto(self._compito_aiutante("aiutante-spento"),
+                                sorgente="ponte")
+            self.assertEqual(risultati[-1]["stato"], "errore")
+            self.assertIn("spento", risultati[-1]["messaggio"])
+            # Cloudflare anche con interruttore acceso.
+            app.imposta_aiutante_locale(True)
+            app.collegamento.update({"device_id": "dev", "segreto": "seg",
+                                     "accoppiato": True})
+            app._compito_remoto(self._compito_aiutante("aiutante-cloud"),
+                                sorgente="cloudflare")
+            self.assertEqual(risultati[-1]["stato"], "errore")
+            self.assertIn("solo dal Telefono ponte", risultati[-1]["messaggio"])
+            # STOP via polling Ponte: rifiuto alla sorgente, altri compiti ignorati.
+            app.stop()
+            def ponte_stop(url, token, percorso, metodo="GET", dati=None):
+                if percorso == "/risultati":
+                    risultati.append(dati); return {"ok": True}
+                return {"compiti": [self._compito_aiutante("aiutante-stop"),
+                                    {"id": "stato-stop1", "tipo": "stato_pc",
+                                     "scade_il": self._compito_aiutante()["scade_il"]}]}
+            app.trasporto_ponte = ponte_stop
+            app.controlla_ponte_una_volta()
+            self.assertEqual(risultati[-1]["task_id"], "aiutante-stop")
+            self.assertEqual(risultati[-1]["stato"], "fermato")
+            self.assertIn("STOP attivo", risultati[-1]["messaggio"])
+            self.assertIsNone(app.istantanea()["compito"])
+        self.assertEqual(chiamate_ollama, [])
+
+    def test_0913_aiutante_successo_errore_e_limiti(self):
+        risultati = []
+        def ponte(url, token, percorso, metodo="GET", dati=None):
+            if percorso == "/risultati":
+                risultati.append(dati)
+            return {"compiti": []}
+        prompts = []
+        def ollama(prompt):
+            prompts.append(prompt)
+            return {"risposta": "Riassunto fatto", "modello": "altro",
+                    "troncata": False}
+        with tempfile.TemporaryDirectory() as temporanea:
+            app, _ = self._app_ponte(temporanea, ponte, trasporto_ollama=ollama)
+            app.imposta_aiutante_locale(True)
+            app._compito_remoto(self._compito_aiutante(), sorgente="ponte")
+            app._filo_aiutante.join(2)
+            self.assertFalse(app._filo_aiutante.is_alive())
+            self.assertEqual(prompts, ["Riassumi: ciao"])
+            self.assertEqual(risultati[-1]["stato"], "completato")
+            self.assertEqual(risultati[-1]["risultato"]["risposta"], "Riassunto fatto")
+            self.assertEqual(risultati[-1]["risultato"]["modello"], "aiutante-sara")
+            ultimo = app.istantanea()["aiutante_locale"]["ultimo_compito"]
+            self.assertEqual(ultimo["stato"], "completato")
+            self.assertEqual(ultimo["titolo"], "Riassunto breve")
+            self.assertTrue(any("Aiutante locale avviato" in r
+                                for r in app.controllo.registro))
+            self.assertTrue(any("Aiutante locale completato" in r
+                                for r in app.controllo.registro))
+            # Prompt troppo lungo / campo extra: niente Ollama.
+            app._compito_remoto(self._compito_aiutante(
+                "aiutante-lungo", "x" * 8001), sorgente="ponte")
+            self.assertIn("troppo lungo", risultati[-1]["messaggio"])
+            extra = self._compito_aiutante("aiutante-extra")
+            extra["modello"] = "altro"
+            app._compito_remoto(extra, sorgente="ponte")
+            self.assertIn("Formato Aiutante locale non valido",
+                          risultati[-1]["messaggio"])
+            self.assertEqual(len(prompts), 1)
+            # Errore Ollama chiaro.
+            app.trasporto_ollama = lambda prompt: (_ for _ in ()).throw(
+                RuntimeError("Ollama locale non raggiungibile sul Vapex."))
+            app._compito_remoto(self._compito_aiutante("aiutante-errore"),
+                                sorgente="ponte")
+            app._filo_aiutante.join(2)
+            self.assertEqual(risultati[-1]["stato"], "errore")
+            self.assertIn("non raggiungibile", risultati[-1]["messaggio"])
+
+    def test_0913_ollama_solo_loopback_modello_fisso(self):
+        catturata = {}
+        class RispostaFinta:
+            def __enter__(self): return self
+            def __exit__(self, *args): return False
+            def read(self, n=-1):
+                return json.dumps({"response": "Ciao Marco"}).encode()
+        class ApritoreFinto:
+            def open(self, richiesta, timeout=None):
+                catturata["url"] = richiesta.full_url
+                catturata["timeout"] = timeout
+                catturata["corpo"] = json.loads(richiesta.data.decode())
+                return RispostaFinta()
+        with unittest.mock.patch.object(
+                sara_agente.urllib.request, "build_opener",
+                return_value=ApritoreFinto()):
+            esito = sara_agente.chiama_aiutante_ollama("Ciao")
+        self.assertEqual(catturata["url"],
+                         "http://127.0.0.1:11434/api/generate")
+        self.assertEqual(catturata["corpo"], {
+            "model": "aiutante-sara", "prompt": "Ciao", "stream": False})
+        self.assertEqual(esito["risposta"], "Ciao Marco")
+        with self.assertRaises(ValueError):
+            sara_agente.chiama_aiutante_ollama("x" * 8001)
+
 
 
 if __name__ == "__main__":

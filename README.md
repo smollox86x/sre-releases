@@ -4,8 +4,46 @@ Agente locale Sara per il PC Windows di Marco.
 
 > **Una luce che collega, non comanda.**
 
-**Versione:** 0.7.3 (app Windows .exe, vedi README-EXE.md)  
+**Versione:** 0.9.13 (app Windows .exe, vedi README-EXE.md)  
 **Stato:** v0.5 collegamento Sara provato sul Vapex. La v0.6 è un'app installabile una tantum con icona desktop, avvio senza finestra nera, aggiornamenti approvati da Marco con backup/rollback, programmi consentiti e screenshot con doppia approvazione.
+
+## Aiutante locale v0.9.13
+
+In **Permessi** c'è la scheda **Aiutante locale** con interruttore grande e
+persistente. È **spento di default**: finché Marco non lo accende, nessun
+compito per l'aiutante viene accettato. L'interruttore acceso è il consenso,
+quindi non serve una approvazione separata per ogni compito e non serve il
+Livello 3. **STOP** blocca tutto subito; riattivando S.R.E. l'interruttore
+resta come lo ha lasciato Marco.
+
+Percorso consentito: **Sara → Telefono ponte → S.R.E. → Ollama locale**.
+I compiti `aiutante_locale` sono accettati **solo dal Telefono ponte**
+(Tailscale), mai da Cloudflare. S.R.E. chiama solo
+`http://127.0.0.1:11434/api/generate`, con modello fisso `aiutante-sara`,
+`stream: false`, timeout 180 secondi, prompt massimo 8000 caratteri e
+risposta massima 12000 caratteri. Il modello non riceve accesso a file,
+rete, shell o strumenti da S.R.E.
+
+Formato compito esatto da inviare tramite Ponte:
+
+```json
+{
+  "id": "aiutante-123456",
+  "tipo": "aiutante_locale",
+  "scade_il": "2026-12-26T10:00:00+01:00",
+  "titolo": "Riassumi questo testo",
+  "prompt": "Riassumi in tre punti: ..."
+}
+```
+
+`id`, `tipo`, `scade_il` e `prompt` sono obbligatori; `titolo` è facoltativo
+(massimo 120 caratteri) e la scadenza deve essere entro 15 minuti. Campi
+extra (per esempio modello, URL o strumenti) vengono rifiutati. In caso di
+successo il risultato torna al Ponte con stato `completato` e risultato
+`{"risposta": "...", "modello": "aiutante-sara", "troncata": false}`.
+Interruttore spento, STOP, sorgente Cloudflare, formato non valido, Ollama
+spento o modello assente producono un errore chiaro alla stessa sorgente,
+senza chiamare Ollama quando il rifiuto è preventivo.
 
 ## Correzione v0.6.3
 - L'installer chiude la S.R.E. precedente ancora accesa in background: senza, la nuova apertura riusava la vecchia sessione (es. restava la 0.6.1). Aggiunto pulsante **Chiudi S.R.E.** e chiusura automatica della versione diversa all'avvio.

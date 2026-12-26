@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""S.R.E. - Sara Radiance Entity, agente locale personale, versione 0.9.12.
+"""S.R.E. - Sara Radiance Entity, agente locale personale, versione 0.9.13.
 
 Interfaccia HTML/CSS/JS locale sull'immagine calda approvata da Marco,
 servita solo su 127.0.0.1 da Python standard library. I valori veri e
@@ -11,7 +11,9 @@ esempio dell'anteprima. Protezioni:
 - interfaccia solo loopback con token; rete in uscita solo verso cimice-cloud e verso il ponte scelto da Marco;
 - nessun comando shell;
 - file solo nella cartella autorizzata, cancellazione solo nel Cestino, nessuna sovrascrittura silenziosa;
-- ogni compito richiede approvazione esplicita;
+- ogni compito richiede approvazione esplicita, tranne Aiutante locale (0.9.13):
+  interruttore persistente in Permessi, default spento, solo via Telefono ponte,
+  Ollama solo loopback/modello fisso, STOP blocca tutto;
 - pulsante STOP che blocca le azioni;
 - voce push-to-talk offline Vosk italiano: microfono solo dopo clic, una frase, nessun audio salvato.
 - Mini Sara 0.9.5/0.9.6: col Livello 3 la finestra principale si riduce a
@@ -65,7 +67,7 @@ from mini_sara import (AVATAR_MINI_SARA_BASE64, AVATAR_MINI_SARA_PNG_BASE64,
                        PAGINA_MINI_SARA, esegui_overlay_mini_sara)
 
 
-VERSIONE = "0.9.12"
+VERSIONE = "0.9.13"
 NOME_APP = "S.R.E. — Sara Radiance Entity"
 FRASE_APP = "Una luce che collega, non comanda."
 MAX_ELEMENTI_CARTELLA = 500
@@ -74,7 +76,14 @@ URL_CLOUD = "https://cimice-cloud.macanitho.workers.dev"  # solo postino compiti
 # Aggiornamenti: GitHub Releases, repo pubblico senza segreti, niente Actions.
 URL_MANIFEST_GITHUB = "https://github.com/smollox86x/sre-releases/releases/latest/download/manifest.json"
 PREFISSO_PACCHETTO_GITHUB = "https://github.com/smollox86x/sre-releases/releases/download/"
-TIPI_COMPITO_SARA = {"stato_pc", "elenco_cartella", "apri_programma", "screenshot", "controllo_pc"}
+TIPI_COMPITO_SARA = {"stato_pc", "elenco_cartella", "apri_programma", "screenshot", "controllo_pc", "aiutante_locale"}
+# Aiutante locale (0.9.13): Ollama solo dentro il Vapex, modello fisso.
+URL_OLLAMA_LOCALE = "http://127.0.0.1:11434/api/generate"
+MODELLO_AIUTANTE_LOCALE = "aiutante-sara"
+MAX_PROMPT_AIUTANTE_CARATTERI = 8000
+MAX_RISPOSTA_AIUTANTE_CARATTERI = 12000
+MAX_RISPOSTA_OLLAMA_BYTE = 262144
+TIMEOUT_OLLAMA_SECONDI = 180
 INTERVALLO_POLL_SECONDI = 15
 INTERVALLO_POLL_MAX_SECONDI = 300  # backoff su errore/429 Cloudflare
 # Telefono ponte (0.9.0): seconda sorgente parallela, poll frequente in
@@ -448,6 +457,70 @@ def richiesta_ponte(url_base: str, token: str, percorso: str,
     if len(grezzo) > 1048576:
         raise ValueError("Risposta ponte troppo grande.")
     return json.loads(grezzo.decode("utf-8") or "{}")
+
+
+class _NessunRedirectOllama(urllib.request.HTTPRedirectHandler):
+    """Ollama è loopback: un redirect non deve portare fuori dal PC."""
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+def chiama_aiutante_ollama(prompt: str) -> dict:
+    """Chiama solo Ollama su 127.0.0.1, modello fisso, niente tool/file/rete.
+
+    Ritorna {"risposta": str, "modello": str, "troncata": bool}.
+    Solleva RuntimeError con messaggio italiano chiaro.
+    """
+    if not isinstance(prompt, str) or not prompt.strip():
+        raise ValueError("Prompt Aiutante locale vuoto o non valido.")
+    if len(prompt) > MAX_PROMPT_AIUTANTE_CARATTERI:
+        raise ValueError(
+            f"Prompt Aiutante locale troppo lungo: massimo "
+            f"{MAX_PROMPT_AIUTANTE_CARATTERI} caratteri.")
+    corpo = json.dumps({
+        "model": MODELLO_AIUTANTE_LOCALE,
+        "prompt": prompt,
+        "stream": False,
+    }).encode("utf-8")
+    richiesta = urllib.request.Request(
+        URL_OLLAMA_LOCALE, data=corpo, method="POST")
+    richiesta.add_header("Content-Type", "application/json")
+    richiesta.add_header("User-Agent", f"SRE/{VERSIONE}")
+    apritore = urllib.request.build_opener(_NessunRedirectOllama())
+    try:
+        with apritore.open(richiesta, timeout=TIMEOUT_OLLAMA_SECONDI) as risposta:
+            grezzo = risposta.read(MAX_RISPOSTA_OLLAMA_BYTE + 1)
+    except urllib.error.HTTPError as errore:
+        dettaglio = ""
+        try:
+            dettaglio = errore.read(4096).decode("utf-8", "replace").lower()
+        except Exception:
+            pass
+        if errore.code == 404 or "not found" in dettaglio or "model" in dettaglio:
+            raise RuntimeError(
+                "Modello aiutante-sara non trovato in Ollama: controlla che sia "
+                "stato creato sul Vapex.") from errore
+        raise RuntimeError(
+            f"Ollama locale ha risposto con errore HTTP {errore.code}.") from errore
+    except (urllib.error.URLError, TimeoutError, OSError) as errore:
+        raise RuntimeError(
+            "Ollama locale non raggiungibile sul Vapex: controlla che Ollama "
+            "sia acceso, poi riprova.") from errore
+    if len(grezzo) > MAX_RISPOSTA_OLLAMA_BYTE:
+        raise RuntimeError("Risposta Ollama troppo grande: compito interrotto.")
+    try:
+        dati = json.loads(grezzo.decode("utf-8") or "{}")
+    except (UnicodeDecodeError, ValueError) as errore:
+        raise RuntimeError("Risposta Ollama non valida.") from errore
+    risposta = dati.get("response") if isinstance(dati, dict) else None
+    if not isinstance(risposta, str) or not risposta.strip():
+        raise RuntimeError("Ollama non ha restituito una risposta valida.")
+    troncata = len(risposta) > MAX_RISPOSTA_AIUTANTE_CARATTERI
+    return {
+        "risposta": risposta[:MAX_RISPOSTA_AIUTANTE_CARATTERI],
+        "modello": MODELLO_AIUTANTE_LOCALE,
+        "troncata": troncata,
+    }
 
 
 def _estrai_compiti_ponte(risposta) -> list[dict]:
@@ -1753,7 +1826,7 @@ class ApplicazioneSRE:
     """Stato dell'app e azioni consentite, tutte in sola lettura."""
 
     def __init__(self, percorso_stato: Optional[Path] = None, trasporto=None,
-                 trasporto_ponte=None) -> None:
+                 trasporto_ponte=None, trasporto_ollama=None) -> None:
         self.controllo = ControlloSicurezza()
         self.blocco = threading.Lock()
         self.cartella_scelta: Optional[str] = None
@@ -1763,7 +1836,12 @@ class ApplicazioneSRE:
         self.percorso_stato = percorso_stato or percorso_collegamento()
         self.trasporto = trasporto or richiesta_cloud
         self.trasporto_ponte = trasporto_ponte or richiesta_ponte
+        self.trasporto_ollama = trasporto_ollama or chiama_aiutante_ollama
         self.collegamento = self._carica_collegamento()
+        # Aiutante locale: interruttore persistente, default spento.
+        self._aiutante_in_corso = False
+        self._aiutante_generazione = 0
+        self._filo_aiutante: Optional[threading.Thread] = None
         self._poll_attivo = False
         self._programmi_hash_pubblicato = None
         self._programmi_pubblicati_il = 0.0
@@ -1866,6 +1944,62 @@ class ApplicazioneSRE:
             "ultimo_controllo": self._ponte_ultimo_controllo,
             "errore": self._ponte_errore,
         }
+
+    def _aiutante_acceso(self) -> bool:
+        return self.collegamento.get("aiutante_locale_attivo") is True
+
+    def stato_aiutante_locale(self) -> dict:
+        ultimo = self.collegamento.get("aiutante_locale_ultimo_compito")
+        if not isinstance(ultimo, dict):
+            ultimo = None
+        else:
+            ultimo = {
+                "stato": str(ultimo.get("stato", ""))[:40],
+                "titolo": str(ultimo.get("titolo", ""))[:120],
+                "quando": str(ultimo.get("quando", ""))[:30],
+                "messaggio": str(ultimo.get("messaggio", ""))[:300],
+            }
+        return {
+            "acceso": self._aiutante_acceso(),
+            "in_corso": self._aiutante_in_corso,
+            "modello": MODELLO_AIUTANTE_LOCALE,
+            "modelli_su": "Disco D",
+            "percorso": "Sara → Telefono ponte → S.R.E. → Ollama locale",
+            "ultimo_compito": ultimo,
+        }
+
+    def imposta_aiutante_locale(self, acceso: bool) -> dict:
+        """Consenso persistente di Marco: default spento, STOP resta sopra."""
+        if not isinstance(acceso, bool):
+            raise ValueError("Interruttore Aiutante locale non valido.")
+        with self.blocco:
+            precedente = self._aiutante_acceso()
+            self.collegamento["aiutante_locale_attivo"] = acceso
+            if not acceso:
+                # Un compito già partito non deve consegnare il risultato.
+                self._aiutante_generazione += 1
+            self._salva_collegamento()
+            if acceso != precedente:
+                self.controllo.aggiungi_registro(
+                    "Aiutante locale acceso da Marco: Sara può assegnare compiti "
+                    "solo via Telefono ponte; STOP blocca tutto."
+                    if acceso else
+                    "Aiutante locale spento da Marco: nessun nuovo compito accettato.")
+                self._salva_registro()
+        return self.istantanea()
+
+    def _registra_ultimo_aiutante(self, stato: str, titolo: str,
+                                  messaggio: str = "") -> None:
+        self.collegamento["aiutante_locale_ultimo_compito"] = {
+            "stato": stato[:40],
+            "titolo": titolo[:120],
+            "quando": datetime.now().strftime("%d/%m/%Y %H:%M:%S"),
+            "messaggio": messaggio[:300],
+        }
+        try:
+            self._salva_collegamento()
+        except OSError:
+            pass
 
     def imposta_ponte(self, ponte_url: str, ponte_token: str) -> dict:
         """Salva URL/token ponte in collegamento.json (solo su questo PC).
@@ -2366,6 +2500,164 @@ class ApplicazioneSRE:
             if solleva:
                 raise RuntimeError("Invio screenshot non riuscito: controlla il collegamento e riprova dall'anteprima.")
 
+    def _rifiuta_aiutante_locale(self, compito: Compito, titolo: str,
+                                 stato: str, messaggio: str) -> None:
+        with self.blocco:
+            self._registra_ultimo_aiutante(stato, titolo, messaggio)
+            self.controllo.aggiungi_registro(
+                f"Aiutante locale {stato}: {messaggio}")
+            self._salva_registro()
+        self.aggiorna_mini_sara(messaggio, "stop" if stato == "fermato" else "errore")
+        self._invia_risultato_remoto(compito, stato, None, messaggio)
+
+    def _esegui_aiutante_locale(self, compito: Compito, prompt: str,
+                                titolo: str, generazione: int) -> None:
+        risultato = None
+        errore = ""
+        try:
+            grezzo = self.trasporto_ollama(prompt)
+            if isinstance(grezzo, str):
+                grezzo = {"risposta": grezzo, "modello": MODELLO_AIUTANTE_LOCALE,
+                          "troncata": False}
+            if not isinstance(grezzo, dict) \
+                    or not isinstance(grezzo.get("risposta"), str) \
+                    or not grezzo["risposta"].strip():
+                raise RuntimeError("Ollama non ha restituito una risposta valida.")
+            risposta = grezzo["risposta"]
+            troncata = bool(grezzo.get("troncata")) \
+                or len(risposta) > MAX_RISPOSTA_AIUTANTE_CARATTERI
+            risultato = {
+                "risposta": risposta[:MAX_RISPOSTA_AIUTANTE_CARATTERI],
+                "modello": MODELLO_AIUTANTE_LOCALE,
+                "troncata": troncata,
+            }
+        except Exception as exc:
+            errore = str(exc)[:500] or "Aiutante locale non riuscito."
+        try:
+            with self.blocco:
+                annullato = (
+                    generazione != self._aiutante_generazione
+                    or self.controllo.fermato
+                    or not self._aiutante_acceso())
+                if annullato:
+                    stato = "fermato"
+                    messaggio = ("Aiutante locale fermato da STOP o interruttore "
+                                 "spento: risultato non consegnato.")
+                    risultato = None
+                elif errore:
+                    stato = "errore"
+                    messaggio = errore
+                else:
+                    stato = "completato"
+                    messaggio = "Aiutante locale completato."
+                self._registra_ultimo_aiutante(stato, titolo, messaggio)
+                self.controllo.aggiungi_registro(
+                    f"Aiutante locale {stato}: {titolo}"
+                    + (f" — {messaggio}" if stato != "completato" else ""))
+                self._salva_registro()
+            self.aggiorna_mini_sara(
+                "Aiutante locale finito, Marco." if stato == "completato"
+                else messaggio,
+                "" if stato == "completato" else stato)
+            self._invia_risultato_remoto(compito, stato, risultato, messaggio)
+        finally:
+            with self.blocco:
+                self._aiutante_in_corso = False
+
+    def _compito_aiutante_locale(self, dati: dict, sorgente: str,
+                                 task_id: str) -> None:
+        titolo_grezzo = dati.get("titolo", "Compito per l'aiutante locale")
+        titolo = titolo_grezzo.strip() if isinstance(titolo_grezzo, str) \
+            and titolo_grezzo.strip() else "Compito per l'aiutante locale"
+        compito = Compito(
+            f"Sara chiede all'aiutante locale: {titolo[:120]}", "",
+            lambda: "", origine="Sara", sorgente=sorgente, id_remoto=task_id)
+        if sorgente != "ponte":
+            self._rifiuta_aiutante_locale(
+                compito, titolo, "errore",
+                "Aiutante locale accettato solo dal Telefono ponte, mai da Cloudflare.")
+            return
+        if self.controllo.fermato:
+            self._rifiuta_aiutante_locale(
+                compito, titolo, "fermato",
+                "STOP attivo: Aiutante locale bloccato.")
+            return
+        if not self._aiutante_acceso():
+            self._rifiuta_aiutante_locale(
+                compito, titolo, "errore",
+                "Aiutante locale spento in S.R.E.: Marco deve accendere "
+                "l'interruttore in Permessi.")
+            return
+        campi_extra = set(dati) - {"id", "tipo", "scade_il", "prompt", "titolo"}
+        if campi_extra:
+            self._rifiuta_aiutante_locale(
+                compito, titolo, "errore",
+                "Formato Aiutante locale non valido: sono ammessi solo "
+                "id, tipo, scade_il, prompt e titolo facoltativo.")
+            return
+        if not isinstance(titolo_grezzo, str) or len(titolo_grezzo) > 120:
+            self._rifiuta_aiutante_locale(
+                compito, titolo, "errore",
+                "Titolo Aiutante locale non valido: massimo 120 caratteri.")
+            return
+        try:
+            scade = datetime.fromisoformat(
+                str(dati.get("scade_il", "")).replace("Z", "+00:00"))
+            if scade.tzinfo is None:
+                raise ValueError
+        except ValueError:
+            self._rifiuta_aiutante_locale(
+                compito, titolo, "errore",
+                "Scadenza Aiutante locale mancante o non valida.")
+            return
+        adesso = datetime.now(timezone.utc)
+        if scade <= adesso or scade > adesso + timedelta(minutes=15):
+            self._rifiuta_aiutante_locale(
+                compito, titolo, "errore",
+                "Compito Aiutante locale scaduto o con scadenza troppo lontana.")
+            return
+        prompt = dati.get("prompt")
+        if not isinstance(prompt, str) or not prompt.strip():
+            self._rifiuta_aiutante_locale(
+                compito, titolo, "errore",
+                "Prompt Aiutante locale vuoto o non valido.")
+            return
+        prompt = prompt.strip()
+        if len(prompt) > MAX_PROMPT_AIUTANTE_CARATTERI:
+            self._rifiuta_aiutante_locale(
+                compito, titolo, "errore",
+                f"Prompt Aiutante locale troppo lungo: massimo "
+                f"{MAX_PROMPT_AIUTANTE_CARATTERI} caratteri.")
+            return
+        with self.blocco:
+            # Ricontrollo atomico: STOP/spento possono essere arrivati ora.
+            if self.controllo.fermato:
+                stato, messaggio = "fermato", "STOP attivo: Aiutante locale bloccato."
+            elif not self._aiutante_acceso():
+                stato, messaggio = ("errore",
+                    "Aiutante locale spento in S.R.E.: Marco deve accendere "
+                    "l'interruttore in Permessi.")
+            elif self._aiutante_in_corso:
+                stato, messaggio = ("fermato",
+                    "Aiutante locale occupato con un altro compito: riprova tra poco.")
+            else:
+                stato = messaggio = ""
+                self._aiutante_in_corso = True
+                generazione = self._aiutante_generazione
+                self._registra_ultimo_aiutante("in corso", titolo, "")
+                self.controllo.aggiungi_registro(
+                    f"Aiutante locale avviato via Telefono ponte: {titolo}")
+                self._salva_registro()
+        if stato:
+            self._rifiuta_aiutante_locale(compito, titolo, stato, messaggio)
+            return
+        self.aggiorna_mini_sara("Aiutante locale al lavoro, Marco.")
+        self._filo_aiutante = threading.Thread(
+            target=self._esegui_aiutante_locale,
+            args=(compito, prompt, titolo, generazione),
+            daemon=True, name="sre-aiutante-locale")
+        self._filo_aiutante.start()
+
     def _compito_remoto(self, dati: dict, sorgente: str = "cloudflare") -> None:
         """Compito da Cloudflare o Telefono ponte: stessa approvazione locale,
         risultato solo alla sorgente. Dedupe per (sorgente, id): il ponte
@@ -2384,6 +2676,9 @@ class ApplicazioneSRE:
             if (sorgente, task_id) in self._compiti_visti:
                 return
             self._compiti_visti[(sorgente, task_id)] = adesso
+        if tipo == "aiutante_locale":
+            self._compito_aiutante_locale(dati, sorgente, task_id)
+            return
         try:
             scade = datetime.fromisoformat(str(dati.get("scade_il", "")).replace("Z", "+00:00"))
         except ValueError:
@@ -2564,11 +2859,11 @@ class ApplicazioneSRE:
         raddoppia fino a 5 minuti, poi torna a 15 secondi al primo successo.
         """
         c = self.collegamento
-        if self.controllo.fermato:
-            return INTERVALLO_POLL_SECONDI
         if not c.get("device_id") or not c.get("segreto"):
             return INTERVALLO_POLL_SECONDI
         try:
+            if self.controllo.fermato and not c.get("accoppiato"):
+                return INTERVALLO_POLL_SECONDI
             if not c.get("accoppiato"):
                 risposta = self.trasporto("/sre/pair/status", "GET", None,
                                           c["device_id"], c["segreto"])
@@ -2587,10 +2882,16 @@ class ApplicazioneSRE:
             with self.blocco:
                 c["ultimo_controllo"] = datetime.now().strftime("%d/%m/%Y %H:%M:%S")
                 c["errore"] = None
-            self.pubblica_programmi_sara()
             compito = risposta.get("compito")
-            if isinstance(compito, dict):
-                self._compito_remoto(compito)
+            if self.controllo.fermato:
+                # Con STOP si legge solo per rifiutare subito l'Aiutante
+                # locale alla sorgente; nessun altro compito viene toccato.
+                if isinstance(compito, dict) and compito.get("tipo") == "aiutante_locale":
+                    self._compito_remoto(compito)
+            else:
+                self.pubblica_programmi_sara()
+                if isinstance(compito, dict):
+                    self._compito_remoto(compito)
             self._poll_attesa_secondi = INTERVALLO_POLL_SECONDI
         except Exception as errore:
             with self.blocco:
@@ -2621,7 +2922,7 @@ class ApplicazioneSRE:
         proprio su errore/429. STOP ferma anche questo polling, come quello
         Cloudflare. Senza configurazione non parte nessuna richiesta.
         """
-        if self.controllo.fermato or not self._ponte_configurato():
+        if not self._ponte_configurato():
             return INTERVALLO_POLL_PONTE_SECONDI
         try:
             risposta = self.trasporto_ponte(
@@ -2632,6 +2933,8 @@ class ApplicazioneSRE:
             self._ponte_errore = None
             self._poll_ponte_attesa_secondi = INTERVALLO_POLL_PONTE_SECONDI
             for compito in _estrai_compiti_ponte(risposta):
+                if self.controllo.fermato and compito.get("tipo") != "aiutante_locale":
+                    continue
                 try:
                     self._compito_remoto(compito, sorgente="ponte")
                 except Exception:
@@ -2685,6 +2988,7 @@ class ApplicazioneSRE:
                 "registro": self.controllo.registro[-80:],
                 "collegamento": self.stato_collegamento(),
                 "ponte": self.stato_ponte(),
+                "aiutante_locale": self.stato_aiutante_locale(),
                 "screenshot": dict(self.screenshot_meta) if self.screenshot_png else None,
                 "controllo": self.stato_sessione_controllo(),
                 "mini_sara": {"visibile": self._mini_sara["visibile"],
@@ -2997,6 +3301,7 @@ class ApplicazioneSRE:
         self._stop_controllo.set()
         self.sessione_controllo = None
         with self.blocco:
+            self._aiutante_generazione += 1
             if self.screenshot_task_remoto:
                 compito_shot=Compito("Screenshot", "", lambda: "", origine="Sara",
                                      sorgente=self.screenshot_sorgente_remota or "cloudflare",
@@ -3179,6 +3484,10 @@ def crea_server(app: ApplicazioneSRE, token: str, coda_scelta_cartella: "queue.Q
                         str(dati.get("ponte_token", dati.get("token", ""))))
                 elif percorso.path == "/api/prova-ponte":
                     risultato = app.prova_ponte()
+                elif percorso.path == "/api/imposta-aiutante-locale":
+                    if not isinstance(dati.get("acceso"), bool):
+                        raise ValueError("Interruttore Aiutante locale non valido.")
+                    risultato = app.imposta_aiutante_locale(dati["acceso"])
                 elif percorso.path == "/api/riattiva":
                     risultato = app.riattiva()
                 else:
