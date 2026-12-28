@@ -894,7 +894,7 @@ class TestSaraAgente(unittest.TestCase):
 
     def test_090_ui_ponte_api_e_versione(self):
         import sara_agente
-        self.assertEqual(sara_agente.VERSIONE, "0.9.19")
+        self.assertEqual(sara_agente.VERSIONE, "0.9.20")
         html = Path(__file__).with_name("interfaccia.html").read_text(encoding="utf-8")
         for atteso in ("Telefono ponte", 'id="ponteUrl"', 'id="ponteToken"',
                        "Salva ponte", "Prova ponte", "/api/imposta-ponte",
@@ -941,7 +941,7 @@ class TestSaraAgente(unittest.TestCase):
 
     def test_094_interfaccia_uguale_anteprima_approvata(self):
         import sara_agente
-        self.assertEqual(sara_agente.VERSIONE, "0.9.19")
+        self.assertEqual(sara_agente.VERSIONE, "0.9.20")
         html = Path(__file__).with_name("interfaccia.html").read_text(encoding="utf-8")
         for atteso in ("S.R.E. Windows 98", "CMD Controllo",
                        "CMD Sara ↔ IA locali", "btnApprovaY", "btnRifiutaN",
@@ -963,11 +963,11 @@ class TestSaraAgente(unittest.TestCase):
                        "disco_libero", "disco_percento_usato"):
             self.assertIn(chiave, metriche)
         iss = Path(__file__).with_name("SRE-Setup.iss").read_text(encoding="utf-8")
-        self.assertIn('#define AppVersion "0.9.19"', iss)
+        self.assertIn('#define AppVersion "0.9.20"', iss)
 
     def test_095_mini_sara_vera_fumetto_e_ciclo_livello3(self):
         import sara_agente
-        self.assertEqual(sara_agente.VERSIONE, "0.9.19")
+        self.assertEqual(sara_agente.VERSIONE, "0.9.20")
         self.assertFalse(sara_agente.mini_sara_attiva())
         sara_agente.mostra_mini_sara()
         sara_agente.nascondi_mini_sara()
@@ -1077,7 +1077,7 @@ class TestSaraAgente(unittest.TestCase):
                        "fotoSchermoScelta=false"):
             self.assertIn(atteso, html)
         agente = Path(__file__).with_name("sara_agente.py").read_text(encoding="utf-8")
-        self.assertIn('VERSIONE = "0.9.19"', agente)
+        self.assertIn('VERSIONE = "0.9.20"', agente)
 
     def _compito_aiutante(self, task_id="aiutante12345", prompt="Riassumi: ciao"):
         return {"id": task_id, "tipo": "aiutante_locale",
@@ -1114,7 +1114,7 @@ class TestSaraAgente(unittest.TestCase):
             self.assertIn(atteso, html)
         codice = Path(sara_agente.__file__).read_text(encoding="utf-8")
         self.assertIn('"/api/imposta-aiutante-locale"', codice)
-        self.assertIn('#define AppVersion "0.9.19"',
+        self.assertIn('#define AppVersion "0.9.20"',
                       Path(__file__).with_name("SRE-Setup.iss")
                       .read_text(encoding="utf-8"))
 
@@ -1406,7 +1406,7 @@ class TestSaraAgente(unittest.TestCase):
         return app, percorso, risultati
 
     def test_0915_dialogo_default_persistenza_ui_modulo(self):
-        self.assertEqual(sara_agente.VERSIONE, "0.9.19")
+        self.assertEqual(sara_agente.VERSIONE, "0.9.20")
         with tempfile.TemporaryDirectory() as temporanea:
             percorso = Path(temporanea) / "collegamento.json"
             app = ApplicazioneSRE(percorso_stato=percorso)
@@ -1430,7 +1430,7 @@ class TestSaraAgente(unittest.TestCase):
         spec = Path(__file__).with_name("SRE.spec").read_text(encoding="utf-8")
         self.assertIn('"dialogo_aiutante"', spec)  # escluso dal pacchetto
         self.assertIn('"squadra_locale"', spec)
-        self.assertIn('#define AppVersion "0.9.19"',
+        self.assertIn('#define AppVersion "0.9.20"',
                       Path(__file__).with_name("SRE-Setup.iss").read_text(encoding="utf-8"))
 
     def test_0915_dialogo_ciclo_chiusura_riapertura_e_privacy(self):
