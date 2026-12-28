@@ -1,4 +1,4 @@
-"""S.R.E. - Sara Radiance Entity, agente locale personale, versione 0.9.18.
+"""S.R.E. - Sara Radiance Entity, agente locale personale, versione 0.9.19.
 
 Interfaccia minimal Windows 98 in una sola pagina, servita solo su
 127.0.0.1 da Python standard library. Due CMD fissi mostrano Controllo
@@ -46,7 +46,7 @@ from squadra_locale import (prepara_contesto, stato_squadra_locale,
                             verifica_risposta)
 
 
-VERSIONE = "0.9.18"
+VERSIONE = "0.9.19"
 NOME_APP = "S.R.E. — Sara Radiance Entity"
 FRASE_APP = "Una luce che collega, non comanda."
 MAX_ELEMENTI_CARTELLA = 500
@@ -3575,7 +3575,7 @@ def crea_server(app: ApplicazioneSRE, token: str, coda_scelta_cartella: "queue.Q
                 self._invia(200, pagina, "text/html; charset=utf-8")
             elif percorso.path in ("/sfondo-sre.jpg", "/mini-sara",
                                    "/mini-sara-avatar.webp"):
-                self._invia_json(410, {"errore": "Mini Sara rimossa in S.R.E. 0.9.17."})
+                self._invia_json(410, {"errore": "Mini Sara rimossa in S.R.E. 0.9.19."})
             elif percorso.path == "/api/mini-sara":
                 self._invia_json(200, app.stato_mini_sara())
             elif percorso.path == "/api/dialogo-aiutante":
@@ -3848,27 +3848,27 @@ def minimizza_finestra_app() -> None:
                          daemon=True).start()
 
 def mini_sara_attiva() -> bool:
-    """Compatibilita 0.9.17: Mini Sara non viene piu avviata."""
+    """Compatibilita 0.9.19: Mini Sara non viene piu avviata."""
     return False
 
 def mostra_mini_sara() -> None:
-    """Compatibilita 0.9.17: nessuna overlay da avviare."""
+    """Compatibilita 0.9.19: nessuna overlay da avviare."""
     return None
 
 def nascondi_mini_sara() -> None:
-    """Compatibilita 0.9.17: nessuna overlay da chiudere."""
+    """Compatibilita 0.9.19: nessuna overlay da chiudere."""
     return None
 
 def dialogo_aiutante_attiva() -> bool:
-    """Compatibilita 0.9.17: dialogo integrato nel CMD destro."""
+    """Compatibilita 0.9.19: dialogo integrato nel CMD destro."""
     return False
 
 def mostra_dialogo_aiutante() -> bool:
-    """Compatibilita 0.9.17: nessuna finestra dialogo separata."""
+    """Compatibilita 0.9.19: nessuna finestra dialogo separata."""
     return True
 
 def chiudi_dialogo_aiutante() -> None:
-    """Compatibilita 0.9.17: nessuna finestra dialogo da chiudere."""
+    """Compatibilita 0.9.19: nessuna finestra dialogo da chiudere."""
     return None
 
 def sposta_mini_sara(dx: int, dy: int) -> None:
@@ -3885,7 +3885,7 @@ def avvisa_approvazione_in_attesa(solo_mini: bool = False) -> bool:
 
     Suono, primo piano, ridisegno WebView2 e FlashWindowEx rendono
     visibile la richiesta Y/N nel CMD Controllo. Il parametro solo_mini
-    resta solo per compatibilita e viene ignorato in 0.9.17.
+    resta solo per compatibilita e viene ignorato in 0.9.19.
     """
     if sys.platform != "win32":
         return False
@@ -4316,7 +4316,7 @@ def apri_finestra_propria(indirizzo: str) -> bool:
 
 def main() -> int:
     if "--dialogo-aiutante" in sys.argv or "--mini-sara-overlay" in sys.argv:
-        print("Mini Sara e finestra dialogo separata rimosse in S.R.E. 0.9.17.")
+        print("Mini Sara e finestra dialogo separata rimosse in S.R.E. 0.9.19.")
         return 2
     if "--prova-avvio" in sys.argv:
         pagina = _leggi_risorsa("interfaccia.html")
