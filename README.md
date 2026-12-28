@@ -4,13 +4,12 @@ Agente locale Sara per il PC Windows di Marco.
 
 > **Una luce che collega, non comanda.**
 
-**Versione:** 0.9.15 (app Windows .exe, vedi README-EXE.md)  
+**Versione:** 0.9.17 (app Windows .exe, vedi README-EXE.md)  
 **Stato:** v0.5 collegamento Sara provato sul Vapex. La v0.6 è un'app installabile una tantum con icona desktop, avvio senza finestra nera, aggiornamenti approvati da Marco con backup/rollback, programmi consentiti e screenshot con doppia approvazione.
 
-## Aiutante locale v0.9.15
+## Aiutante locale e Squadra Locale v0.9.17
 
-In **Permessi** c'è la scheda **Aiutante locale** con interruttore grande e
-persistente. È **spento di default**: finché Marco non lo accende, nessun
+Nella pagina Windows 98, sezione **Aiutante locale e Squadra Locale**, c'è un interruttore persistente. È **spento di default**: finché Marco non lo accende, nessun
 compito per l'aiutante viene accettato. L'interruttore acceso è il consenso,
 quindi non serve una approvazione separata per ogni compito e non serve il
 Livello 3. **STOP** blocca tutto subito; riattivando S.R.E. l'interruttore
@@ -19,10 +18,14 @@ resta come lo ha lasciato Marco.
 Percorso consentito: **Sara → Telefono ponte → S.R.E. → Ollama locale**.
 I compiti `aiutante_locale` sono accettati **solo dal Telefono ponte**
 (Tailscale), mai da Cloudflare. S.R.E. chiama solo
-`http://127.0.0.1:11434/api/generate`, con modello fisso `aiutante-sara`,
-`stream: false`, timeout 180 secondi, prompt massimo 8000 caratteri e
-risposta massima 12000 caratteri. Il modello non riceve accesso a file,
-rete, shell o strumenti da S.R.E.
+`http://127.0.0.1:11434/api/generate`, con `stream: false`, timeout
+180 secondi, prompt massimo 8000 caratteri e risposta massima 12000
+caratteri. Sara sceglie solo il profilo in `parametri`: `veloce`
+(modello locale `aiutante-sara`, anche se `parametri` manca) oppure
+`profondo` (nome Ollama configurato da Marco nella stessa sezione, default
+`aiutante-sara-profondo`). Sara non puo inviare un nome modello libero:
+S.R.E. risolve il profilo nella propria allowlist locale. Il modello
+non riceve accesso a file, rete, shell o strumenti da S.R.E.
 
 Formato compito esatto che Sara invia al Ponte attuale:
 
@@ -33,7 +36,8 @@ Formato compito esatto che Sara invia al Ponte attuale:
   "scade_il": "2026-12-26T10:00:00+01:00",
   "titolo": "Riassumi questo testo",
   "testo": "Riassumi questo testo",
-  "prompt": "Riassumi in tre punti: ..."
+  "prompt": "Riassumi in tre punti: ...",
+  "parametri": {"profilo": "veloce"}
 }
 ```
 
@@ -47,28 +51,29 @@ Quando il Ponte ripassa il compito al Vapex aggiunge il suo envelope
 (`azioni`, `screenshot_verifica`, `destinatario`, `parametri`, `screenshot`,
 `creatoIl`, `scadenzaIl`, `consegnatoIl`, `completato`). Dalla 0.9.14 S.R.E.
 lo accetta solo inerte: `azioni` lista vuota, `screenshot_verifica` e
-`screenshot` false, `destinatario` `vapex`, `parametri` oggetto vuoto,
+`screenshot` false, `destinatario` `vapex`, `parametri` vuoto oppure solo
+`{"profilo": "veloce"|"profondo"}`,
 `testo` stringa massimo 500 caratteri, tempi numero o null e `completato`
 false. Qualsiasi altro extra — per esempio `model`, `modello`, `url`,
 `tool`, `tools`, `file` o `percorso` — viene rifiutato. In caso di
 successo il risultato torna al Ponte con stato `completato` e risultato
-`{"risposta": "...", "modello": "aiutante-sara", "troncata": false}`.
+`{"risposta": "...", "profilo": "veloce", "modello": "aiutante-sara",
+"troncata": false, "skill": [...], "graphify": {"file": [...],
+"nodi": [...]}, "verifica": {...}}`. I metadati aggiuntivi sono
+compatibili e non contengono segreti.
 Interruttore spento, STOP, sorgente Cloudflare, formato non valido, Ollama
 spento o modello assente producono un errore chiaro alla stessa sorgente,
 senza chiamare Ollama quando il rifiuto è preventivo.
 
-Dalla 0.9.15, quando un compito viene accettato, S.R.E. apre
-automaticamente la finestra separata **Aiutante locale — dialogo Sara**,
-tipo CMD e di sola lettura: Marco vede il prompt completo di Sara,
-**Aiutante sta pensando…**, poi la risposta completa oppure errore/STOP.
-La finestra resta aperta finché Marco la chiude; chiuderla durante un
-compito non la riapre per quel compito, il prossimo compito la riapre.
-In Permessi l'interruttore **Mostra finestra dialogo** è acceso di
-default e persistente: spegnendolo i compiti funzionano nascosti, utile
-per quelli privati. Prompt e risposta del dialogo restano solo in
-memoria: nessun file/log, niente in `collegamento.json`, Registro o
-ultimo compito; endpoint solo loopback con token esistente.
-
+Dalla 0.9.17 non vengono avviate Mini Sara né una finestra dialogo
+separata. La pagina unica Windows 98 mostra due CMD fissi:
+**Controllo** per azioni, errori, rischio e approvazioni Y/N, e
+**Sara ↔ IA locali** per richiesta, profilo, massimo 3 skill pertinenti
+delle 37 personalizzate, pacchetto Graphify sanificato, risposta e
+verifica deterministica. L'interruttore **Mostra dialogo nel CMD destro**
+è acceso di default e persistente: spegnendolo richiesta e risposta
+restano nascoste ma il compito funziona. Prompt e risposta restano solo
+in memoria; nessun log o persistenza.
 ## Correzione v0.6.3
 - L'installer chiude la S.R.E. precedente ancora accesa in background: senza, la nuova apertura riusava la vecchia sessione (es. restava la 0.6.1). Aggiunto pulsante **Chiudi S.R.E.** e chiusura automatica della versione diversa all'avvio.
 
@@ -161,7 +166,7 @@ py -m unittest -v
 py -m py_compile sara_agente.py test_sara_agente.py
 ```
 
-I test verificano formato dimensioni, elenco cartella, approvazione prima dell'esecuzione, STOP, registro, server solo su `127.0.0.1` con token (anche per `sfondo-sre.jpg`), assenza dei valori di esempio nel codice reale e assenza di rete esterna/comandi shell/cancellazioni.
+I test verificano formato dimensioni, elenco cartella, approvazione prima dell'esecuzione, STOP, registro, server solo su `127.0.0.1` con token, assenza dei valori di esempio nel codice reale e assenza di rete esterna/comandi shell/cancellazioni.
 
 ## Prossimi passi, uno alla volta
 
@@ -173,8 +178,8 @@ I test verificano formato dimensioni, elenco cartella, approvazione prima dell'e
 ## File
 
 - `sara_agente.py` — applicazione, server locale e logica di sicurezza.
-- `interfaccia.html` — interfaccia S.R.E. con controlli reali sovrapposti (nessuna risorsa esterna).
-- `sfondo-sre.jpg` — immagine calda approvata da Marco, base visiva locale 1920×1080.
+- `interfaccia.html` — interfaccia Windows 98 a una pagina con due CMD fissi (nessuna risorsa esterna).
+- `squadra_locale.py`, `skill_index.json`, `graphify_index.json` — selettore massimo 3 skill e pacchetto Graphify sanificato.
 - `Installa-SRE.vbs` — installazione una tantum e icona desktop.
 - `Avvia-SRE.vbs` — avvio nascosto senza finestra nera, con rollback automatico se la nuova versione non parte.
 - `Crea-icona-SRE.vbs` — ricrea l'icona desktop.

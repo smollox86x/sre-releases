@@ -1,0 +1,583 @@
+{
+  "versione": 1,
+  "skill": [
+    {
+      "id": "backup_versioni_marco",
+      "titolo": "Backup e versioni",
+      "uso": "Use before changing code, configuration, firmware, documents or important project files.",
+      "parole_chiave": [
+        "backup",
+        "versione",
+        "rollback",
+        "copia",
+        "ripristino",
+        "git",
+        "commit",
+        "configurazione",
+        "firmware"
+      ],
+      "istruzioni": "Copia o ramo prima delle modifiche, segreti fuori dal repository, prova il ripristino e conserva la versione buona."
+    },
+    {
+      "id": "blender_marco",
+      "titolo": "Blender Marco",
+      "uso": "Use when Marco asks for Blender 3D scenes, models, animation, rendering or export.",
+      "parole_chiave": [
+        "blender",
+        "3d",
+        "scena",
+        "modello",
+        "render",
+        "animazione",
+        "export",
+        "materiali",
+        "luci"
+      ],
+      "istruzioni": "Anteprima approvata, costruzione a tappe, materiali/luci verificati e render finale controllato."
+    },
+    {
+      "id": "bluetooth_camper_marco",
+      "titolo": "Bluetooth camper",
+      "uso": "Modello esatto, permessi, scansione mirata, sola lettura prima dei comandi e riconnessione con backoff.",
+      "parole_chiave": [
+        "bluetooth",
+        "ble",
+        "camper",
+        "dyness",
+        "bluetti",
+        "frigo",
+        "riscaldatore",
+        "gatt"
+      ],
+      "istruzioni": "Modello esatto, permessi, scansione mirata, sola lettura prima dei comandi e riconnessione con backoff."
+    },
+    {
+      "id": "build_personal_android_app",
+      "titolo": "Costruzione app Marco",
+      "uso": "Anteprima prima di applicare, tappe verificabili, build locale, controlli completi e rollback.",
+      "parole_chiave": [
+        "app",
+        "android",
+        "windows",
+        "desktop",
+        "exe",
+        "installer",
+        "build",
+        "rilascio",
+        "interfaccia"
+      ],
+      "istruzioni": "Anteprima prima di applicare, tappe verificabili, build locale, controlli completi e rollback."
+    },
+    {
+      "id": "caccia_bug_marco",
+      "titolo": "Caccia al bug",
+      "uso": "Use when an app, device, script, build or service fails or behaves unexpectedly.",
+      "parole_chiave": [
+        "bug",
+        "errore",
+        "crash",
+        "blocco",
+        "log",
+        "non",
+        "funziona",
+        "regressione",
+        "debug"
+      ],
+      "istruzioni": "Riproduci, leggi i log, una ipotesi e una modifica alla volta, verifica originale e regressioni."
+    },
+    {
+      "id": "casa_energia_marco",
+      "titolo": "Casa energia",
+      "uso": "Sola lettura prima, backup, conferme per scritture e niente costi sorpresa.",
+      "parole_chiave": [
+        "home",
+        "assistant",
+        "esphome",
+        "shelly",
+        "solare",
+        "consumi",
+        "termostato",
+        "energia"
+      ],
+      "istruzioni": "Sola lettura prima, backup, conferme per scritture e niente costi sorpresa."
+    },
+    {
+      "id": "centro_giochi_steam_marco",
+      "titolo": "Centro Giochi Steam",
+      "uso": "Nessun acquisto automatico, chiavi mai in chat, conferma e ripristino delle modalita.",
+      "parole_chiave": [
+        "steam",
+        "epic",
+        "giochi",
+        "libreria",
+        "saldi",
+        "lossless",
+        "modalita",
+        "gioco"
+      ],
+      "istruzioni": "Nessun acquisto automatico, chiavi mai in chat, conferma e ripristino delle modalita."
+    },
+    {
+      "id": "cerca_skill_marco",
+      "titolo": "Cerca skill",
+      "uso": "Use when Marco asks to find, evaluate or install an agent skill, or shares a skill repository. Method distilled from vercel-labs/skills find-skills SKILL.md, adapted to Sara environment and Marco rules.",
+      "parole_chiave": [
+        "skill",
+        "repository",
+        "github",
+        "valutare",
+        "installare",
+        "catalogo",
+        "marketplace"
+      ],
+      "istruzioni": "Controlla fonte, licenza, attivita e script; integra solo concetti piccoli riscritti dopo conferma."
+    },
+    {
+      "id": "change_avatar_with_preview",
+      "titolo": "Avatar con anteprima",
+      "uso": "Volto invariato salvo richiesta, anteprima grande e attivazione solo dopo approvazione.",
+      "parole_chiave": [
+        "avatar",
+        "volto",
+        "capelli",
+        "anteprima",
+        "immagine",
+        "sara"
+      ],
+      "istruzioni": "Volto invariato salvo richiesta, anteprima grande e attivazione solo dopo approvazione."
+    },
+    {
+      "id": "compose_android_marco",
+      "titolo": "Compose Android",
+      "uso": "Use when writing or reviewing Kotlin/Jetpack Compose for Marco (Campermotica, Cimice TV, Ponte, S.S.G Android). Concepts distilled from public Compose agent-skill READMEs (anhvt52/jetpack-compose-skills, leotyndale/mobil",
+      "parole_chiave": [
+        "kotlin",
+        "compose",
+        "android",
+        "campermotica",
+        "cimice",
+        "tv",
+        "ui",
+        "lifecycle"
+      ],
+      "istruzioni": "Stato sicuro, testi italiani completi, layout verificato, build locale e screenshot reale."
+    },
+    {
+      "id": "coordinatore_lavori_marco",
+      "titolo": "Coordinatore lavori",
+      "uso": "Use for long or multi-part technical work for Marco. Concepts distilled from public multi-agent orchestration README (am-will/swarms) and Marco's rules, rewritten; do not copy or run third-party scripts without fresh saf",
+      "parole_chiave": [
+        "progetto",
+        "piano",
+        "tappe",
+        "coordinare",
+        "subagent",
+        "lavoro",
+        "complesso",
+        "graphify"
+      ],
+      "istruzioni": "Graphify prima, dipendenze esplicite, approvazioni raggruppate, evidenze e verifica finale."
+    },
+    {
+      "id": "design_penpot_marco",
+      "titolo": "Design Penpot",
+      "uso": "Use when Marco wants serious UI graphic work, a design system, or a faithful preview before applying changes to S.S.G., Campermotica, Cimice TV, S.R.E. or another app.",
+      "parole_chiave": [
+        "penpot",
+        "design",
+        "interfaccia",
+        "grafica",
+        "prototipo",
+        "design",
+        "system"
+      ],
+      "istruzioni": "Sistema visivo piccolo, anteprima fedele, testi leggibili e approvazione prima di applicare."
+    },
+    {
+      "id": "dialoghi_personaggi_marco",
+      "titolo": "Dialoghi personaggi",
+      "uso": "Use for Project Sara and story dialogue when lines feel flat, elementary, slogan-like or interchangeable.",
+      "parole_chiave": [
+        "dialoghi",
+        "personaggi",
+        "storia",
+        "battute",
+        "personalita",
+        "project",
+        "sara"
+      ],
+      "istruzioni": "Voci distinte, sottotesto, tensione ed emozioni; niente slogan o frasi elementari."
+    },
+    {
+      "id": "esp32_waveshare_marco",
+      "titolo": "ESP32 Waveshare",
+      "uso": "Pin e memoria verificati, segreti intatti, firmware recupero e mai flash senza consenso.",
+      "parole_chiave": [
+        "esp32",
+        "waveshare",
+        "display",
+        "lvgl",
+        "firmware",
+        "pin",
+        "psram",
+        "watchdog",
+        "ota"
+      ],
+      "istruzioni": "Pin e memoria verificati, segreti intatti, firmware recupero e mai flash senza consenso."
+    },
+    {
+      "id": "filled_form_render_check",
+      "titolo": "Controllo moduli compilati",
+      "uso": "Controlla ogni campo nella resa finale, qualifica esatta, firma visibile e nome file nuovo.",
+      "parole_chiave": [
+        "modulo",
+        "form",
+        "pdf",
+        "compilato",
+        "firma",
+        "campo",
+        "ferie",
+        "documento"
+      ],
+      "istruzioni": "Controlla ogni campo nella resa finale, qualifica esatta, firma visibile e nome file nuovo."
+    },
+    {
+      "id": "fire_tv_focus_marco",
+      "titolo": "Fire TV focus",
+      "uso": "Focus visibile, percorso logico, Indietro prevedibile e prova su dispositivo.",
+      "parole_chiave": [
+        "fire",
+        "tv",
+        "cimice",
+        "telecomando",
+        "focus",
+        "d-pad",
+        "indietro"
+      ],
+      "istruzioni": "Focus visibile, percorso logico, Indietro prevedibile e prova su dispositivo."
+    },
+    {
+      "id": "gioco_loop_marco",
+      "titolo": "Gioco Loop",
+      "uso": "Use when Marco wants to create or improve a game (Roblox, PC, browser, Godot or other engine he chooses), from a rough idea to a playable build. Concepts distilled from awesome-gamedev-agent-skills Game Loop (Apache-2.0)",
+      "parole_chiave": [
+        "gioco",
+        "gameplay",
+        "loop",
+        "livelli",
+        "meccaniche",
+        "playtest",
+        "roblox",
+        "godot"
+      ],
+      "istruzioni": "Idea di Marco prima, prototipo giocabile, playtest e miglioramenti a tappe."
+    },
+    {
+      "id": "guide_second_device_by_chat",
+      "titolo": "Guida secondo dispositivo",
+      "uso": "Comandi completi copiabili uno alla volta, foto/controllo a ogni tappa e via di ritorno.",
+      "parole_chiave": [
+        "guida",
+        "pc",
+        "telefono",
+        "comandi",
+        "screenshot",
+        "passo",
+        "passo",
+        "dispositivo"
+      ],
+      "istruzioni": "Comandi completi copiabili uno alla volta, foto/controllo a ogni tappa e via di ritorno."
+    },
+    {
+      "id": "impianto_12v_camper_marco",
+      "titolo": "Impianto 12 V camper",
+      "uso": "Use for camper 12 V wiring, fuses, batteries, solar, chargers, separators and loads.",
+      "parole_chiave": [
+        "12v",
+        "camper",
+        "cavi",
+        "fusibili",
+        "batteria",
+        "solare",
+        "separatore",
+        "cbe",
+        "tensione"
+      ],
+      "istruzioni": "Modelli e misure esatte, calcoli sezione/fusibile, fusibile vicino alla fonte e niente lavoro sotto tensione."
+    },
+    {
+      "id": "mobile_security_release_marco",
+      "titolo": "Sicurezza mobile e rilascio",
+      "uso": "Use before publishing Marco's Android apps (Campermotica, Cimice TV, Ponte, S.S.G Android) or reviewing permissions, storage, network and WebView. Concepts distilled from public mobile-agent-skills README (leotyndale/mob",
+      "parole_chiave": [
+        "android",
+        "sicurezza",
+        "permessi",
+        "webview",
+        "bluetooth",
+        "rilascio",
+        "pubblicazione"
+      ],
+      "istruzioni": "Controlla permessi, componenti esportati, segreti, TLS, rete locale, firma aggiornamento e rollback."
+    },
+    {
+      "id": "montaggio_video_marco",
+      "titolo": "Montaggio video",
+      "uso": "Piano e consenso, volti veri intatti, controllo fotogrammi/audio e nomi file nuovi.",
+      "parole_chiave": [
+        "video",
+        "montaggio",
+        "reel",
+        "trailer",
+        "sottotitoli",
+        "ffmpeg",
+        "fotogrammi"
+      ],
+      "istruzioni": "Piano e consenso, volti veri intatti, controllo fotogrammi/audio e nomi file nuovi."
+    },
+    {
+      "id": "powershell_sicuro_marco",
+      "titolo": "PowerShell sicuro",
+      "uso": "Sola lettura di default, percorsi validati, niente Invoke-Expression, conferme e rollback.",
+      "parole_chiave": [
+        "powershell",
+        "windows",
+        "script",
+        "comando",
+        "processo",
+        "cancellazione",
+        "ssg",
+        "sre"
+      ],
+      "istruzioni": "Sola lettura di default, percorsi validati, niente Invoke-Expression, conferme e rollback."
+    },
+    {
+      "id": "preserve_faces_in_photo_animation",
+      "titolo": "Volti veri in animazione",
+      "uso": "Movimento dalla foto vera, volti riconoscibili invariati e confronto con originale.",
+      "parole_chiave": [
+        "foto",
+        "animazione",
+        "volti",
+        "famiglia",
+        "video",
+        "identita"
+      ],
+      "istruzioni": "Movimento dalla foto vera, volti riconoscibili invariati e confronto con originale."
+    },
+    {
+      "id": "project_sara_editor_marco",
+      "titolo": "Editor Project Sara",
+      "uso": "Controlla canone, continuita, dialoghi e disegni prima del montaggio.",
+      "parole_chiave": [
+        "project",
+        "sara",
+        "editor",
+        "capitolo",
+        "pagine",
+        "coerenza",
+        "webtoon"
+      ],
+      "istruzioni": "Controlla canone, continuita, dialoghi e disegni prima del montaggio."
+    },
+    {
+      "id": "prove_rilascio_marco",
+      "titolo": "Prove rilascio",
+      "uso": "Anteprima contro resa vera, testi/contrasto/pulsanti, build locale e rollback pronto.",
+      "parole_chiave": [
+        "rilascio",
+        "prova",
+        "test",
+        "build",
+        "screenshot",
+        "contrasto",
+        "rollback",
+        "versione"
+      ],
+      "istruzioni": "Anteprima contro resa vera, testi/contrasto/pulsanti, build locale e rollback pronto."
+    },
+    {
+      "id": "regia_visuale_marco",
+      "titolo": "Regia visuale",
+      "uso": "Direzione proposta e approvata prima di generare; verifica fotogrammi e testi.",
+      "parole_chiave": [
+        "immagine",
+        "video",
+        "trailer",
+        "cartolina",
+        "anteprima",
+        "animata",
+        "regia"
+      ],
+      "istruzioni": "Direzione proposta e approvata prima di generare; verifica fotogrammi e testi."
+    },
+    {
+      "id": "roblox_luau_marco",
+      "titolo": "Roblox Luau",
+      "uso": "Luau strict, validazione server, DataStore sicuro, UI e playtest.",
+      "parole_chiave": [
+        "roblox",
+        "luau",
+        "gioco",
+        "remoteevent",
+        "datastore",
+        "anti",
+        "exploit"
+      ],
+      "istruzioni": "Luau strict, validazione server, DataStore sicuro, UI e playtest."
+    },
+    {
+      "id": "scrittura_naturale_marco",
+      "titolo": "Scrittura naturale",
+      "uso": "Use when writing or revising Italian messages, emails, app copy, reports or posts for Marco. Concepts distilled from blader/humanizer README, rewritten for Italian and Marco; do not install or copy third-party skill/scri",
+      "parole_chiave": [
+        "testo",
+        "messaggio",
+        "email",
+        "italiano",
+        "scrivere",
+        "riscrivere",
+        "naturale"
+      ],
+      "istruzioni": "Italiano caldo e naturale, fatti esatti, tono del destinatario e approvazione prima invio."
+    },
+    {
+      "id": "shopping_candidate_comparison",
+      "titolo": "Confronto acquisti",
+      "uso": "Candidati uno alla volta, totale consegnato, venditore e arrivo; decide Marco.",
+      "parole_chiave": [
+        "acquisto",
+        "prezzo",
+        "candidato",
+        "confronto",
+        "spedizione",
+        "venditore",
+        "comprare"
+      ],
+      "istruzioni": "Candidati uno alla volta, totale consegnato, venditore e arrivo; decide Marco."
+    },
+    {
+      "id": "shopping_cart_disclosure",
+      "titolo": "Trasparenza carrello",
+      "uso": "Nessun acquisto senza approvazione; riferisci subito ogni interazione accidentale.",
+      "parole_chiave": [
+        "carrello",
+        "checkout",
+        "ordine",
+        "acquisto",
+        "amazon",
+        "marketplace"
+      ],
+      "istruzioni": "Nessun acquisto senza approvazione; riferisci subito ogni interazione accidentale."
+    },
+    {
+      "id": "subscription_usage_answer",
+      "titolo": "Utilizzo e abbonamento",
+      "uso": "Numeri veri, percentuale e reset diretti, senza colpa o pressione ad acquistare.",
+      "parole_chiave": [
+        "token",
+        "utilizzo",
+        "abbonamento",
+        "reset",
+        "piano",
+        "muse",
+        "percentuale"
+      ],
+      "istruzioni": "Numeri veri, percentuale e reset diretti, senza colpa o pressione ad acquistare."
+    },
+    {
+      "id": "ui_ux_design_marco",
+      "titolo": "UI UX Marco",
+      "uso": "Use when designing or restyling any interface for Marco: Android phone, Fire TV, Windows desktop, local HTML tool, ESP32 display, widget, or web preview. Inspired by the public UI UX Pro Max skill concepts (design-system",
+      "parole_chiave": [
+        "interfaccia",
+        "ui",
+        "ux",
+        "design",
+        "schermata",
+        "layout",
+        "contrasto",
+        "anteprima",
+        "windows",
+        "android"
+      ],
+      "istruzioni": "Anteprima fedele prima di applicare, italiano completo, contrasto, target grandi e resa reale verificata."
+    },
+    {
+      "id": "verifica_rete_pc_marco",
+      "titolo": "Verifica rete e PC",
+      "uso": "Use for defensive checks of Marco-owned or explicitly authorized PCs, phones and networks.",
+      "parole_chiave": [
+        "rete",
+        "pc",
+        "sicurezza",
+        "router",
+        "dispositivi",
+        "servizi",
+        "aggiornamenti",
+        "wifi"
+      ],
+      "istruzioni": "Solo reti/macchine autorizzate, sola lettura prima, fatti separati dai rischi e correzioni approvate."
+    },
+    {
+      "id": "verify_exact_model_first",
+      "titolo": "Modello esatto prima",
+      "uso": "Identifica modello esatto, controlli e valori nominali prima di passi operativi o acquisti.",
+      "parole_chiave": [
+        "modello",
+        "dispositivo",
+        "marca",
+        "etichetta",
+        "compatibilita",
+        "istruzioni",
+        "carica",
+        "collega"
+      ],
+      "istruzioni": "Identifica modello esatto, controlli e valori nominali prima di passi operativi o acquisti."
+    },
+    {
+      "id": "vetro_luminoso_marco",
+      "titolo": "Vetro luminoso",
+      "uso": "Use for Campermotica, Cimice TV and any Marco interface with transparent glass over photo/meadow. Concepts distilled from public liquid-glass skill README (Armitanemati/liquid-glass-claude-skill, MIT) and Marco's live co",
+      "parole_chiave": [
+        "vetro",
+        "luminoso",
+        "campermotica",
+        "cimice",
+        "interfaccia",
+        "trasparente",
+        "prato"
+      ],
+      "istruzioni": "Vetro leggibile anche su foto chiara, testi completi e screenshot reale."
+    },
+    {
+      "id": "voice_call_natural_replies",
+      "titolo": "Voce naturale",
+      "uso": "Discorso umano e caldo, controlli in silenzio, niente frasi robotiche ripetute.",
+      "parole_chiave": [
+        "chiamata",
+        "voce",
+        "parlare",
+        "risposta",
+        "naturale",
+        "ascolto"
+      ],
+      "istruzioni": "Discorso umano e caldo, controlli in silenzio, niente frasi robotiche ripetute."
+    },
+    {
+      "id": "webtoon_project_sara",
+      "titolo": "Webtoon Project Sara",
+      "uso": "Use when Marco works on Project Sara, his long Japanese-style noir color webtoon: chapter planning, pages, panels, dialogue, sound effects, character consistency, assembly, publication preparation.",
+      "parole_chiave": [
+        "webtoon",
+        "project",
+        "sara",
+        "capitolo",
+        "pagine",
+        "pannelli",
+        "fumetto"
+      ],
+      "istruzioni": "Canone e continuita, poche pagine alla volta, dialoghi/disegni controllati prima montaggio."
+    }
+  ]
+}
