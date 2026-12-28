@@ -9,6 +9,9 @@ on:
     branches: ["main"]
     paths:
       - "sara_agente.py"
+      - "squadra_locale.py"
+      - "skill_index.json"
+      - "graphify_index.json"
       - "interfaccia.html"
       - "SRE.spec"
       - "SRE-Setup.iss"
@@ -72,17 +75,16 @@ jobs:
         if: steps.release.outputs.esiste == 'false'
         run: pip install -r requirements-build.txt
 
-      - name: Recupera sfondo e icona dalla Release precedente
+      - name: Recupera icona dalla Release precedente
         if: steps.release.outputs.esiste == 'false'
         shell: pwsh
         run: |
           Invoke-WebRequest "https://github.com/${{ github.repository }}/releases/download/v0.6.2/SRE-Sara-Radiance-Entity-0.6.2.zip" -OutFile precedente.zip
           Expand-Archive precedente.zip -DestinationPath precedente -Force
-          $sfondo = Get-ChildItem precedente -Recurse -Filter sfondo-sre.jpg | Select-Object -First 1
           $icona = Get-ChildItem precedente -Recurse -Filter SRE.ico | Select-Object -First 1
-          if (-not $sfondo -or -not $icona) { throw "Sfondo o icona non trovati nello ZIP precedente" }
-          Copy-Item $sfondo.FullName, $icona.FullName -Destination . -Force
-          Get-ChildItem sfondo-sre.jpg, SRE.ico | Select-Object Name, Length
+          if (-not $icona) { throw "Icona non trovata nello ZIP precedente" }
+          Copy-Item $icona.FullName -Destination . -Force
+          Get-ChildItem SRE.ico, skill_index.json, graphify_index.json | Select-Object Name, Length
 
       - name: Scarica modello voce Vosk italiano piccolo
         if: steps.release.outputs.esiste == 'false'
@@ -109,7 +111,7 @@ jobs:
         run: |
           python -m PyInstaller --clean --noconfirm SRE.spec
           if ($LASTEXITCODE -ne 0) { throw "PyInstaller non riuscito" }
-          foreach ($f in @("dist\SRE\SRE.exe", "dist\SRE\_internal\interfaccia.html", "dist\SRE\_internal\sfondo-sre.jpg", "dist\SRE\_internal\modello-voce-it\am\final.mdl")) {
+          foreach ($f in @("dist\SRE\SRE.exe", "dist\SRE\_internal\interfaccia.html", "dist\SRE\_internal\skill_index.json", "dist\SRE\_internal\graphify_index.json", "dist\SRE\_internal\modello-voce-it\am\final.mdl")) {
             if (-not (Test-Path $f)) { throw "File onedir mancante: $f" }
           }
           if (Test-Path "dist\SRE.exe") { throw "Onefile inatteso: dist\SRE.exe" }
@@ -141,7 +143,7 @@ jobs:
           $p = Start-Process "dist\SRE-Setup.exe" -ArgumentList $argomenti -Wait -PassThru
           if (-not (Test-Path $log)) { throw "Log installer silenzioso mancante" }
           if ($p.ExitCode -ne 0) { throw "Installazione silenziosa non riuscita: $($p.ExitCode)" }
-          foreach ($f in @("SRE.exe", "_internal\interfaccia.html", "_internal\sfondo-sre.jpg")) {
+          foreach ($f in @("SRE.exe", "_internal\interfaccia.html", "_internal\skill_index.json", "_internal\graphify_index.json")) {
             if (-not (Test-Path (Join-Path $dest $f))) { throw "Installato mancante: $f" }
           }
           $prova = Start-Process (Join-Path $dest "SRE.exe") -ArgumentList "--prova-avvio" -Wait -PassThru -RedirectStandardOutput prova-installata.txt
@@ -159,7 +161,7 @@ jobs:
           $manifest = @{
             versione = $versione
             sha256 = $hash
-            note = "S.R.E. $versione onedir: niente errore cartella temporanea, voce Windows isolata."
+            note = "S.R.E. $versione Windows 98: due CMD fissi, approvazioni Y/N, Squadra Locale con skill e Graphify."
             pacchetto_url = "https://github.com/${{ github.repository }}/releases/download/$tag/SRE-Setup.exe"
           } | ConvertTo-Json
           Set-Content -Path manifest.json -Value $manifest -Encoding utf8
