@@ -1,4 +1,4 @@
-"""S.R.E. - Sara Radiance Entity, agente locale personale, versione 0.9.17.
+"""S.R.E. - Sara Radiance Entity, agente locale personale, versione 0.9.18.
 
 Interfaccia minimal Windows 98 in una sola pagina, servita solo su
 127.0.0.1 da Python standard library. Due CMD fissi mostrano Controllo
@@ -46,7 +46,7 @@ from squadra_locale import (prepara_contesto, stato_squadra_locale,
                             verifica_risposta)
 
 
-VERSIONE = "0.9.17"
+VERSIONE = "0.9.18"
 NOME_APP = "S.R.E. — Sara Radiance Entity"
 FRASE_APP = "Una luce che collega, non comanda."
 MAX_ELEMENTI_CARTELLA = 500
