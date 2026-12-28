@@ -101,40 +101,29 @@ class TestSaraAgente(unittest.TestCase):
             codice, corpo = chiama("GET", "/", "token-di-prova")
             self.assertEqual(codice, 200)
             pagina = corpo.decode("utf-8")
-            self.assertIn("Una luce che collega", pagina)
-            self.assertIn("scenaFilm", pagina)
-            self.assertIn("CPU VAPEX", pagina)
-            self.assertIn("Push-to-talk", pagina)
-            self.assertIn("SpeechRecognition", pagina)
-            self.assertIn('riconoscimento.lang = "it-IT"', pagina)
-            self.assertIn("riconoscimento.continuous = false", pagina)
-            self.assertIn("speechSynthesis", pagina)
-            self.assertNotIn("await if", pagina)
-            self.assertIn("riconoscimento è Vosk italiano offline", pagina)
-            self.assertEqual(pagina.count('id="btnChiudi"'),1)
-            self.assertIn('id="btnChiudiCassetto"',pagina)
-            self.assertIn("barra-sotto",pagina)
-            self.assertIn("Programmi consentiti", pagina)
-            self.assertIn("seconda approvazione", pagina)
-            self.assertIn("Aggiornamenti S.R.E.", pagina)
-            self.assertIn("Nessun aggiornamento silenzioso", pagina)
-            self.assertIn("non la voce Sara di Muse", pagina)
+            for atteso in ("Una luce che collega", "S.R.E. Windows 98",
+                           "CMD Controllo", "CMD Sara ↔ IA locali",
+                           "btnApprovaY", "btnRifiutaN", "Y · Approva",
+                           "N · Nega", "Nessuna risposta = nessuna azione",
+                           "CPU VAPEX", "Push-to-talk", "speechSynthesis",
+                           "Voce offline Vosk italiano", "barra-start",
+                           "Programmi consentiti", "seconda approvazione",
+                           "Aggiornamenti S.R.E.",
+                           "Nessun aggiornamento silenzioso",
+                           "non è la voce Sara di Muse", "Ctrl+Alt+S",
+                           "Ponte Tailscale", "Ollama locale", "Livello 3"):
+                self.assertIn(atteso, pagina)
+            self.assertEqual(pagina.count('id="btnStop"'), 1)
+            self.assertNotIn("scenaFilm", pagina)
+            self.assertNotIn("SpeechRecognition", pagina)
             for comando in ("controlla il PC", "scegli cartella", "approva",
                             "rifiuta", "stop", "riattiva"):
                 self.assertIn(comando, pagina)
-            self.assertIn('class="modulo attiva"', pagina)
-            self.assertIn('class="pannello compito-pannello"', pagina)
-            self.assertNotIn('class="nodo', pagina)
-            # I valori di esempio dell'immagine non sono nel codice reale:
-            # sono coperti dai pannelli veri sovrapposti.
-            for valore_finto in ("Organizza file nella cartella Documenti",
-                                 "6,4 / 16 GB", "martedì 21 maggio"):
-                self.assertNotIn(valore_finto, pagina)
             codice, _ = chiama("GET", "/sfondo-sre.jpg")
             self.assertEqual(codice, 403)
             codice, corpo = chiama("GET", "/sfondo-sre.jpg", "token-di-prova")
-            self.assertEqual(codice, 200)
-            self.assertTrue(corpo.startswith(b"\xff\xd8"))  # JPEG locale
+            self.assertEqual(codice, 410)
+            self.assertIn("rimossa", corpo.decode("utf-8"))
             codice, corpo = chiama("POST", "/api/proponi-stato", "token-di-prova")
             self.assertEqual(codice, 200)
             self.assertEqual(json.loads(corpo)["compito"]["titolo"], "Controllo stato PC")
@@ -190,7 +179,9 @@ class TestSaraAgente(unittest.TestCase):
         with zipfile.ZipFile(pacchetto_io, "w") as archivio:
             archivio.writestr("sara_agente.py", "# v0.7")
             archivio.writestr("interfaccia.html", "<html></html>")
-            archivio.writestr("sfondo-sre.jpg", b"\xff\xd8")
+            archivio.writestr("squadra_locale.py", "# squadra")
+            archivio.writestr("skill_index.json", "{}")
+            archivio.writestr("graphify_index.json", "{}")
         pacchetto = pacchetto_io.getvalue()
         manifest = {"versione": "9.9.9", "sha256": hashlib.sha256(pacchetto).hexdigest(), "note": "prova"}
         self.assertTrue(controlla_manifest(manifest)["disponibile"])
@@ -258,7 +249,7 @@ class TestSaraAgente(unittest.TestCase):
         self.assertIn("S.R.E. resta aperta", codice)
         self.assertIn("def ascolta_voce(self)", codice)
         html = Path(__file__).with_name("interfaccia.html").read_text(encoding="utf-8")
-        self.assertIn('parla.type = "button"', html)
+        self.assertIn('id="btnParla"', html)
         self.assertIn("S.R.E. resta aperta: riprova", html)
 
     def test_076_setup_aspetta_uscita_vecchia_sre(self):
@@ -288,9 +279,10 @@ class TestSaraAgente(unittest.TestCase):
         html = Path(__file__).with_name("interfaccia.html").read_text(encoding="utf-8")
         self.assertIn("parla dopo il bip", html)
         # Campo scritto: polling non cancella testo/focus/cursore.
-        self.assertIn("bozzaComandoTesto", html)
-        self.assertIn("function sostituisciCassetto", html)
-        self.assertIn('attivo.id === "comandoTesto"', html)
+        # Pagina statica: polling aggiorna valori senza ricreare input.
+        self.assertIn('$("comandoTesto").addEventListener', html)
+        self.assertIn('document.activeElement!==$("ponteUrl")', html)
+        self.assertIn('dataset.modificato', html)
 
 
     def test_077_voce_vosk_stop_registro(self):
@@ -305,7 +297,7 @@ class TestSaraAgente(unittest.TestCase):
         self.assertIn("collect_all(\"vosk\")", spec)
         self.assertIn("vosk-model-small-it-0.22.zip", workflow)
         # STOP non blocca ascolto (serve per dire riattiva) ma e' chiaro in UI.
-        self.assertIn("STOP attivo: preparo il microfono", html)
+        self.assertIn("STOP attivo", html)
         self.assertIn("puoi dire «riattiva»", codice)
         # Esiti voce nel Registro visibile, non solo registro.log.
         self.assertIn("Voce: ascolto avviato", codice)
@@ -439,16 +431,19 @@ class TestSaraAgente(unittest.TestCase):
         self.assertNotIn("https://", interfaccia)
         self.assertNotIn("http://", interfaccia)
         self.assertNotIn("//cdn", interfaccia)
-        sfondo = Path(__file__).with_name("sfondo-sre.jpg")
-        self.assertTrue(sfondo.exists())
-        self.assertGreater(sfondo.stat().st_size, 100_000)
+        spec = Path(__file__).with_name("SRE.spec").read_text(encoding="utf-8")
+        self.assertNotIn('"sfondo-sre.jpg"', spec)
+        self.assertIn('"skill_index.json"', spec)
+        self.assertIn('"graphify_index.json"', spec)
+        self.assertTrue(Path(__file__).with_name("skill_index.json").exists())
+        self.assertTrue(Path(__file__).with_name("graphify_index.json").exists())
 
     def test_078_barra_avanzamento_e_conferma_successo(self):
         import sara_agente
         html = Path(__file__).with_name("interfaccia.html").read_text(encoding="utf-8")
-        for atteso in ("barra-aggiornamento", "fasi-aggiornamento",
-                       "bannerAggiornamento", "Riprova aggiornamento",
-                       "barra di avanzamento e conferma finale"):
+        for atteso in ("barra-progresso", "barraAggiornamento",
+                       "bannerAggiornamento", "progressoAggiornamento",
+                       "Aggiornamenti S.R.E."):
             self.assertIn(atteso, html)
         codice = Path(__file__).with_name("sara_agente.py").read_text(encoding="utf-8")
         self.assertIn("Aggiornamento effettuato con successo", codice)
@@ -520,12 +515,13 @@ class TestSaraAgente(unittest.TestCase):
 
     def test_079_pagina_interna_sidebar_breadcrumb(self):
         html = Path(__file__).with_name("interfaccia.html").read_text(encoding="utf-8")
-        for atteso in ("sidebar", "breadcrumbSezione", "btnIndietro",
-                       "Home luminosa", "← Indietro", "Home ›",
-                       "Permessi e aggiornamenti"):
+        for atteso in ("menu", "Controllo completo e Livello 3",
+                       "Aiutante locale e Squadra Locale",
+                       "Telefono ponte Tailscale", "Aggiornamenti S.R.E.",
+                       "Registro attività"):
             self.assertIn(atteso, html)
-        self.assertNotIn("aggiornamenti v0.7.3", html)
-
+        self.assertNotIn("sidebar", html)
+        self.assertNotIn("breadcrumbSezione", html)
 
     def test_080_validazione_piano_controllo(self):
         from sara_agente import valida_piano_controllo
@@ -592,10 +588,10 @@ class TestSaraAgente(unittest.TestCase):
 
     def test_080_ui_controllo_e_voce(self):
         html = Path(__file__).with_name("interfaccia.html").read_text(encoding="utf-8")
-        for atteso in ("Controllo completo Sara", "Livello 3 completo",
+        for atteso in ("Controllo completo e Livello 3", "Livello 3 · Completo",
                        "Chiudi sessione controllo", "Annulla ultima operazione file",
                        "attiva controllo completo", "STOP revoca subito",
-                       "password, codici e UAC mai al posto tuo"):
+                       "Password, codici e UAC mai al posto tuo"):
             self.assertIn(atteso, html)
         codice = Path(__file__).with_name("sara_agente.py").read_text(encoding="utf-8")
         for atteso in ("EsecutoreControlloWindows", "SendInput", "WM_CLOSE",
@@ -624,8 +620,8 @@ class TestSaraAgente(unittest.TestCase):
             app._tasto_globale_premuto()
             self.assertTrue(app._annulla_ascolto.is_set())
         html = Path(__file__).with_name("interfaccia.html").read_text(encoding="utf-8")
-        for atteso in ("Tasto globale push-to-talk", "indicatoreAscolto",
-                       "Registra combinazione", "Ctrl+Alt+S"):
+        for atteso in ("Voce e tasto globale", "indicatoreAscolto",
+                       "Scegli combinazione", "Ctrl+Alt+S"):
             self.assertIn(atteso, html)
         codice = Path(__file__).with_name("sara_agente.py").read_text(encoding="utf-8")
         self.assertIn("RegisterHotKey", codice)
@@ -653,7 +649,7 @@ class TestSaraAgente(unittest.TestCase):
         iss = Path(__file__).with_name("SRE-Setup.iss").read_text(encoding="utf-8")
         self.assertIn("1 to 600", iss)
         html = Path(__file__).with_name("interfaccia.html").read_text(encoding="utf-8")
-        self.assertIn("Non riaprirla manualmente per 2 minuti", html)
+        self.assertIn("Nessun aggiornamento silenzioso", html)
         # Marcatore recente/stato attivo: in corso, marcatore conservato.
         with tempfile.TemporaryDirectory() as temporanea:
             stato = Path(temporanea) / "collegamento.json"
@@ -898,12 +894,12 @@ class TestSaraAgente(unittest.TestCase):
 
     def test_090_ui_ponte_api_e_versione(self):
         import sara_agente
-        self.assertEqual(sara_agente.VERSIONE, "0.9.15")
+        self.assertEqual(sara_agente.VERSIONE, "0.9.17")
         html = Path(__file__).with_name("interfaccia.html").read_text(encoding="utf-8")
-        for atteso in ("Telefono ponte", 'id = "ponteUrl"', 'id = "ponteToken"',
+        for atteso in ("Telefono ponte", 'id="ponteUrl"', 'id="ponteToken"',
                        "Salva ponte", "Prova ponte", "/api/imposta-ponte",
-                       "/api/prova-ponte", "bozzaPonteToken",
-                       "Arrivato dal Telefono ponte"):
+                       "/api/prova-ponte", "dataset.modificato",
+                       "Arrivato dal Telefono ponte Tailscale"):
             self.assertIn(atteso, html)
         codice = Path(__file__).with_name("sara_agente.py").read_text(encoding="utf-8")
         for atteso in ('PERCORSO_PONTE_COMPITI = "/compiti?destinatario=vapex"',
@@ -945,298 +941,90 @@ class TestSaraAgente(unittest.TestCase):
 
     def test_094_interfaccia_uguale_anteprima_approvata(self):
         import sara_agente
-        self.assertEqual(sara_agente.VERSIONE, "0.9.15")
+        self.assertEqual(sara_agente.VERSIONE, "0.9.17")
         html = Path(__file__).with_name("interfaccia.html").read_text(encoding="utf-8")
-        # Layout anteprima approvata: barra alta, moduli, nucleo S, frase,
-        # pannelli inclinati, barra inferiore sempre visibile con STOP.
-        for atteso in ("barra-alta", "Nucleo Radiance", "Collegamento",
-                       'id="orologio"', "Locale · 100% privato", "MODULI",
-                       "Sara è qui con te", "badgePermessi", "etichetta voce-eti",
-                       "PONTE ·", "frase-grande", "collega", "onda-barre",
-                       "Parla con Sara", "Scrivi un comando", "btnScriviComando",
-                       "Attività recente", "attivitaRecente", "barra-sotto",
-                       "CPU VAPEX", "DISCO LIBERO", "anelloCpu", "anelloRam",
-                       "anelloDisco", "ponteFondo", "btnStop",
-                       "Lettera S luminosa", "Scia luminosa del cursore",
-                       "energiaMouse", "--mx", "scenaFilm", "scansione",
-                       "galleggia", "stopPulsa", "sre-ascolto",
-                       "visibilitychange", "requestAnimationFrame"):
-            self.assertIn(atteso, html)
-        # Niente vecchia Home a nodi circolari / pannello PRESENZA.
-        for assente in ("nodo pc", "nodo file", "PRESENZA", "Mappa viva",
-                        "nota-anteprima", "copertura-titolo"):
-            self.assertNotIn(assente, html)
-        # Barra inferiore sopra pagina interna: mai coperta.
-        self.assertIn("z-index:34", html)
-        self.assertIn("z-index:35", html)
-        self.assertIn("bottom:12.5%", html)
-        self.assertNotIn("prefers-reduced-motion", html)
-        self.assertNotIn("https://", html)
-        self.assertNotIn("http://", html)
-        # Funzioni esistenti intatte: stessi ID e stesse API.
-        for atteso in ("btnApprova", "btnRifiuta", "btnStop", "btnRiattiva",
+        for atteso in ("S.R.E. Windows 98", "CMD Controllo",
+                       "CMD Sara ↔ IA locali", "btnApprovaY", "btnRifiutaN",
+                       "Y · Approva", "N · Nega", "btnStop", "btnRiattiva",
                        "btnParla", "comandoTesto", "ponteUrl", "ponteToken",
-                       "/api/approva", "/api/stop", "/api/ascolta-voce",
-                       "/api/imposta-ponte", "/api/aggiorna",
-                       "Telefono ponte", "Controllo completo Sara"):
+                       "/api/approva", "/api/rifiuta", "/api/stop",
+                       "/api/ascolta-voce", "/api/imposta-ponte",
+                       "/api/aggiorna", "Telefono ponte", "Ollama locale",
+                       "Livello 3", "Ctrl+Alt+S", "barra-start",
+                       "Nessuna risposta = nessuna azione",
+                       "massimo 3 per compito", "Pacchetto Graphify"):
             self.assertIn(atteso, html)
-        # Metriche HUD vere dal backend.
+        for assente in ("scenaFilm", "Nucleo Radiance", "onda-barre",
+                        "sfondo-sre.jpg", "https://", "http://"):
+            self.assertNotIn(assente, html)
+        self.assertIn("position:fixed", html)
         metriche = sara_agente.metriche_hud()
         for chiave in ("cpu_percento", "ram_percento", "ram_testo",
                        "disco_libero", "disco_percento_usato"):
             self.assertIn(chiave, metriche)
         iss = Path(__file__).with_name("SRE-Setup.iss").read_text(encoding="utf-8")
-        self.assertIn('#define AppVersion "0.9.15"', iss)
-
+        self.assertIn('#define AppVersion "0.9.17"', iss)
 
     def test_095_mini_sara_vera_fumetto_e_ciclo_livello3(self):
-        import base64
         import sara_agente
-        from mini_sara import AVATAR_MINI_SARA_BASE64, PAGINA_MINI_SARA
-        self.assertEqual(sara_agente.VERSIONE, "0.9.15")
-        # Avatar vero incorporato testo base64: WebP trasparente, niente binari repo.
-        avatar = base64.b64decode(AVATAR_MINI_SARA_BASE64, validate=True)
-        self.assertTrue(avatar.startswith(b"RIFF") and b"WEBP" in avatar[:16])
-        self.assertGreater(len(avatar), 20000)
-        for atteso in ("Mini Sara", "fumetto", "messaggio", "btnStop", "timer",
-                       "/api/mini-sara", "/mini-sara-avatar.webp",
-                       "/api/mini-sara-sposta", "/api/mostra-finestra",
-                       "galleggia", "Sara a corpo intero"):
-            self.assertIn(atteso, PAGINA_MINI_SARA)
+        self.assertEqual(sara_agente.VERSIONE, "0.9.17")
+        self.assertFalse(sara_agente.mini_sara_attiva())
+        sara_agente.mostra_mini_sara()
+        sara_agente.nascondi_mini_sara()
+        with tempfile.TemporaryDirectory() as temporanea:
+            app = ApplicazioneSRE(Path(temporanea) / "collegamento.json",
+                                  lambda *a, **k: {"ok": True})
+            dati = app.avvia_sessione_controllo(3, 15, False, False)
+            self.assertTrue(dati["controllo"]["attiva"])
+            self.assertFalse(dati["mini_sara"]["visibile"])
+            self.assertFalse(app.stato_mini_sara()["visibile"])
+            app.stop()
+            self.assertFalse(app.istantanea()["mini_sara"]["visibile"])
         codice = Path(__file__).with_name("sara_agente.py").read_text(encoding="utf-8")
-        for atteso in ("PROCESSO_MINI_SARA", "--mini-sara-overlay",
-                       "esegui_overlay_mini_sara", "ShowWindowAsync",
-                       "minimizza_finestra_app()", "mostra_mini_sara()",
-                       "nascondi_mini_sara()", "sposta_mini_per_approvazione()",
-                       '"/mini-sara"', '"/api/mini-sara"'):
-            self.assertIn(atteso, codice)
-        # Didascalie reali ma mai contenuto scritto o etichette sensibili.
-        self.assertIn("sto scrivendo", sara_agente.didascalia_mini_sara(
-            {"tipo": "scrivi_testo", "testo": "segreto da non mostrare"}, 2, 5))
-        self.assertNotIn("segreto", sara_agente.didascalia_mini_sara(
-            {"tipo": "scrivi_testo", "testo": "segreto da non mostrare"}, 2, 5))
-        self.assertNotIn("password", sara_agente.didascalia_mini_sara(
-            {"tipo": "mouse_clic", "etichetta": "inserisci password"}).lower())
-        self.assertIn("Chrome", sara_agente.didascalia_mini_sara(
-            {"tipo": "finestra_primo_piano", "titolo": "Chrome"}))
-        # Ciclo Livello 3: mostra Mini + minimizza; STOP nasconde + riapre.
-        eventi = []
-        originali = {nome: getattr(sara_agente, nome) for nome in
-                     ("mostra_mini_sara", "nascondi_mini_sara",
-                      "minimizza_finestra_app", "mostra_finestra_app",
-                      "sposta_mini_per_approvazione",
-                      "ripristina_posizione_mini_sara")}
-        try:
-            for nome in originali:
-                setattr(sara_agente, nome, lambda nome=nome: eventi.append(nome))
-            with tempfile.TemporaryDirectory() as temporanea:
-                app = ApplicazioneSRE(Path(temporanea) / "collegamento.json",
-                                      lambda *a, **k: {"ok": True},
-                                      trasporto_ponte=lambda *a, **k: {"compiti": []})
-                dati = app.avvia_sessione_controllo(3, 15, True)
-                self.assertTrue(dati["mini_sara"]["visibile"])
-                self.assertIn("Livello 3 attivo", dati["mini_sara"]["messaggio"])
-                self.assertEqual(eventi[-2:], ["mostra_mini_sara", "minimizza_finestra_app"])
-                stato = app.stato_mini_sara()
-                self.assertTrue(stato["attiva"] and stato["livello"] == 3)
-                self.assertGreater(stato["secondi_restanti"], 800)
-                app._avvisa_approvazione(object())
-                self.assertEqual(app.stato_mini_sara()["tipo"], "approvazione")
-                self.assertIn("sposta_mini_per_approvazione", eventi)
-                app.stop()
-                self.assertFalse(app.stato_mini_sara()["visibile"])
-                self.assertEqual(eventi[-2:], ["nascondi_mini_sara", "mostra_finestra_app"])
-                # Scadenza: nasconde e riapre una sola volta.
-                app.riattiva(); app.avvia_sessione_controllo(3, 15, True)
-                app.sessione_controllo["scade_il"] = time.time() - 1
-                eventi.clear()
-                stato = app.stato_mini_sara()
-                self.assertFalse(stato["attiva"] or stato["visibile"])
-                self.assertIn("scaduto", stato["messaggio"])
-                self.assertEqual(eventi, ["nascondi_mini_sara", "mostra_finestra_app"])
-                app.stato_mini_sara()
-                self.assertEqual(eventi, ["nascondi_mini_sara", "mostra_finestra_app"])
-        finally:
-            for nome, funzione in originali.items():
-                setattr(sara_agente, nome, funzione)
-        html = Path(__file__).with_name("interfaccia.html").read_text(encoding="utf-8")
-        self.assertIn("Mini Sara vera a corpo intero", html)
-        iss = Path(__file__).with_name("SRE-Setup.iss").read_text(encoding="utf-8")
-        self.assertIn('#define AppVersion "0.9.15"', iss)
+        self.assertNotIn("from mini_sara import", codice)
+        self.assertNotIn("from dialogo_aiutante import", codice)
+        self.assertEqual(codice.count("minimizza_finestra_app"), 1)  # solo definizione compatibilità
+        spec = Path(__file__).with_name("SRE.spec").read_text(encoding="utf-8")
+        self.assertIn('excludes=["mini_sara", "mini_sara_fotogrammi", "dialogo_aiutante"]', spec)
 
     def test_096_mini_sara_non_blocca_mai_sre(self):
         import sara_agente
-        self.assertEqual(sara_agente.VERSIONE, "0.9.15")
-        codice = Path(__file__).with_name("sara_agente.py").read_text(encoding="utf-8")
-        mini = Path(__file__).with_name("mini_sara.py").read_text(encoding="utf-8")
-        # Regressione blocco 0.9.5: niente seconda finestra WebView2,
-        # niente evaluate_js sincrono, niente UPDATENOW.
-        for assente in ("FINESTRA_MINI_SARA", "transparent=True",
-                        "evaluate_js", "RDW_UPDATENOW", "UpdateWindow"):
-            self.assertNotIn(assente, codice)
-        self.assertEqual(codice.count("webview.create_window"), 1)
-        for atteso in ("PROCESSO_MINI_SARA", "--mini-sara-overlay",
-                       "ShowWindowAsync", "MINI_SARA_RIPROVA_DOPO",
-                       "posizione_richiesta"):
-            self.assertIn(atteso, codice)
-        for atteso in ("PROCESSO SEPARATO", "queue.Queue(maxsize=1)",
-                       "timeout=2", "-topmost", "AVATAR_MINI_SARA_PNG_BASE64"):
-            self.assertIn(atteso, mini)
-        # Overlay bloccato: mostra/nascondi ritornano subito.
-        class ProcessoBloccato:
-            def __init__(self): self.terminato = False
-            def poll(self): return None
-            def terminate(self): self.terminato = True
-            def wait(self, timeout=None): raise TimeoutError
-            def kill(self): self.terminato = True
-        originale = sara_agente.PROCESSO_MINI_SARA
-        indirizzo = sara_agente.INDIRIZZO_MINI_SARA[0]
-        riprova = sara_agente.MINI_SARA_RIPROVA_DOPO[0]
-        try:
-            bloccato = ProcessoBloccato()
-            sara_agente.PROCESSO_MINI_SARA = bloccato
-            inizio = time.time(); sara_agente.mostra_mini_sara()
-            self.assertLess(time.time() - inizio, 0.5)
-            inizio = time.time(); sara_agente.nascondi_mini_sara()
-            self.assertLess(time.time() - inizio, 0.5)
-            self.assertIsNone(sara_agente.PROCESSO_MINI_SARA)
-            # Fallback: Popen che esplode non solleva e mette cooldown.
-            sara_agente.INDIRIZZO_MINI_SARA[0] = "http://127.0.0.1:1/api/mini-sara?token=x"
-            sara_agente.MINI_SARA_RIPROVA_DOPO[0] = 0
-            vero_popen = sara_agente.subprocess.Popen
-            sara_agente.subprocess.Popen = lambda *a, **k: (_ for _ in ()).throw(OSError("guasto"))
-            try:
-                sara_agente.mostra_mini_sara()
-            finally:
-                sara_agente.subprocess.Popen = vero_popen
-            self.assertIsNone(sara_agente.PROCESSO_MINI_SARA)
-            self.assertGreater(sara_agente.MINI_SARA_RIPROVA_DOPO[0], time.time())
-        finally:
-            sara_agente.PROCESSO_MINI_SARA = originale
-            sara_agente.INDIRIZZO_MINI_SARA[0] = indirizzo
-            sara_agente.MINI_SARA_RIPROVA_DOPO[0] = riprova
-        iss = Path(__file__).with_name("SRE-Setup.iss").read_text(encoding="utf-8")
-        self.assertIn('#define AppVersion "0.9.15"', iss)
-
+        inizio = time.time(); sara_agente.mostra_mini_sara()
+        self.assertLess(time.time() - inizio, 1)
+        inizio = time.time(); sara_agente.nascondi_mini_sara()
+        self.assertLess(time.time() - inizio, 1)
+        self.assertFalse(sara_agente.mini_sara_attiva())
 
     def test_097_finestra_app_mai_chrome_silenzioso(self):
-        import sara_agente
-        self.assertEqual(sara_agente.VERSIONE, "0.9.15")
         codice = Path(__file__).with_name("sara_agente.py").read_text(encoding="utf-8")
-        # Regressione 0.9.6: apertura in Chrome con token in URL.
-        for atteso in ("webview-pulito-", "_messaggio_errore_finestra",
-                       "MAI Chrome silenzioso", "finestra_mostrata",
-                       "--mini-sara-overlay*"):
-            self.assertIn(atteso, codice)
-        # Il ripiego browser resta solo fuori exe (sviluppo).
-        self.assertIn("if in_exe():\n                # 0.9.7: MAI Chrome", codice)
-        # mostra_finestra_app dichiara se la finestra esiste davvero.
-        originale = sara_agente._hwnd_finestra_app
-        try:
-            sara_agente._hwnd_finestra_app = lambda: 0
-            self.assertFalse(sara_agente.mostra_finestra_app())
-        finally:
-            sara_agente._hwnd_finestra_app = originale
-        iss = Path(__file__).with_name("SRE-Setup.iss").read_text(encoding="utf-8")
-        self.assertIn('#define AppVersion "0.9.15"', iss)
-
+        self.assertIn("def apri_finestra_propria", codice)
+        self.assertIn('background_color="#008080"', codice)
+        self.assertIn("Mini Sara e finestra dialogo separata rimosse", codice)
 
     def test_098_approvazione_in_mini_sara(self):
-        import sara_agente
-        self.assertEqual(sara_agente.VERSIONE, "0.9.15")
-        mini = Path(__file__).with_name("mini_sara.py").read_text(encoding="utf-8")
-        for atteso in ("✓ Approva", "✕ Rifiuta", '"/api/approva"',
-                       '"/api/rifiuta"', "finestra_approva", "finestra_rifiuta"):
-            self.assertIn(atteso, mini)
-        codice = Path(__file__).with_name("sara_agente.py").read_text(encoding="utf-8")
-        self.assertIn('"compito_titolo"', codice)
+        html = Path(__file__).with_name("interfaccia.html").read_text(encoding="utf-8")
+        self.assertIn('id="btnApprovaY"', html)
+        self.assertIn('id="btnRifiutaN"', html)
+        self.assertIn('tasto==="y"', html)
+        self.assertIn('tasto==="n"', html)
+        self.assertIn('["INPUT","TEXTAREA","SELECT"]', html)
 
     def test_099_approvazione_solo_mini_sara_senza_aprire_app(self):
         import sara_agente
-        self.assertEqual(sara_agente.VERSIONE, "0.9.15")
         codice = Path(__file__).with_name("sara_agente.py").read_text(encoding="utf-8")
-        # La finestra principale si apre solo fuori dal ramo solo_mini.
-        self.assertIn("def avvisa_approvazione_in_attesa(solo_mini: bool = False)", codice)
-        self.assertIn("if not solo_mini:", codice)
-        self.assertIn("solo_mini=self._mini_sara_in_primo_piano()", codice)
-        self.assertIn("def mini_sara_attiva()", codice)
-        # Clic su Sara resta l'unico modo per aprire S.R.E. da Mini.
-        mini = Path(__file__).with_name("mini_sara.py").read_text(encoding="utf-8")
-        self.assertIn('"/api/mostra-finestra"', mini)
-        self.assertIn("approvi da qui?", mini)
-        # Mini dinamica intera figura: respiro, saltellino, anello, hover.
-        for atteso in ("saltellino", "respiro",
-                       'anim["hover"]', 'anim["premuta"]', "after(40"):
-            self.assertIn(atteso, mini)
-        originali = {nome: getattr(sara_agente, nome) for nome in
-                     ("mini_sara_attiva", "avvisa_approvazione_in_attesa",
-                      "sposta_mini_per_approvazione", "mostra_mini_sara",
-                      "minimizza_finestra_app")}
-        chiamate = []
-        try:
-            sara_agente.avvisa_approvazione_in_attesa = (
-                lambda solo_mini=False: chiamate.append(solo_mini) or True)
-            sara_agente.sposta_mini_per_approvazione = (
-                lambda: chiamate.append("sposta"))
-            sara_agente.mostra_mini_sara = lambda: None
-            sara_agente.minimizza_finestra_app = lambda: None
-            with tempfile.TemporaryDirectory() as temporanea:
-                app = ApplicazioneSRE(Path(temporanea) / "collegamento.json",
-                                      lambda *a, **k: {"ok": True},
-                                      trasporto_ponte=lambda *a, **k: {"compiti": []})
-                app.avvia_sessione_controllo(3, 15, True)
-                time.sleep(0.4); chiamate.clear()  # timer di test precedenti
-                # Mini attiva: solo fumetto, niente apertura/spostamento.
-                sara_agente.mini_sara_attiva = lambda: True
-                app._avvisa_approvazione(object())
-                time.sleep(0.35)
-                self.assertEqual(chiamate, [True])
-                self.assertIn("resto solo io", app.stato_mini_sara()["messaggio"])
-                # Mini guasta/chiusa: fallback finestra principale.
-                chiamate.clear()
-                sara_agente.mini_sara_attiva = lambda: False
-                app._avvisa_approvazione(object())
-                time.sleep(0.35)
-                self.assertEqual(chiamate, ["sposta", False])
-        finally:
-            for nome, funzione in originali.items():
-                setattr(sara_agente, nome, funzione)
-        iss = Path(__file__).with_name("SRE-Setup.iss").read_text(encoding="utf-8")
-        self.assertIn('#define AppVersion "0.9.15"', iss)
+        self.assertIn("def avvisa_approvazione_in_attesa", codice)
+        if sara_agente.sys.platform != "win32":
+            self.assertFalse(sara_agente.avvisa_approvazione_in_attesa(solo_mini=True))
 
     def test_0910_mini_sara_dinamica_intera_figura_senza_occhi(self):
-        import sara_agente
-        # Correzione prova dal vivo Marco: via gli occhi inquietanti
-        # disegnati sopra l'immagine; si muove l'intera figura.
-        self.assertEqual(sara_agente.VERSIONE, "0.9.15")
-        mini = Path(__file__).with_name("mini_sara.py").read_text(encoding="utf-8")
-        for vietato in ("palpebre", "battito occhi", "occhi avatar"):
-            self.assertNotIn(vietato, mini)
-        for atteso in ("galleggiamento", "ondeggio", "inclinazione",
-                       "winfo_pointerx", "saltellino", "dondolio",
-                       "FOTOGRAMMI_MINI_SARA",
-                       "NESSUN elemento facciale"):
-            self.assertIn(atteso, mini)
-        # Approvazione solo Mini Sara 0.9.9 resta intatta.
-        codice = Path(sara_agente.__file__).read_text(encoding="utf-8")
-        self.assertIn("def avvisa_approvazione_in_attesa(solo_mini: bool = False)", codice)
-        self.assertIn("if not solo_mini:", codice)
-        self.assertIn('"/api/approva"', mini)
-        self.assertIn('"/api/rifiuta"', mini)
-        iss = (Path(__file__).with_name("SRE-Setup.iss")
-               .read_text(encoding="utf-8"))
-        self.assertIn('#define AppVersion "0.9.15"', iss)
-
+        html = Path(__file__).with_name("interfaccia.html").read_text(encoding="utf-8")
+        self.assertIn("senza Mini Sara", html)
+        self.assertNotIn("mini-sara-avatar", html)
 
     def test_0910_fotogrammi_animati_approvati(self):
-        from mini_sara_fotogrammi import FOTOGRAMMI_MINI_SARA
-        self.assertEqual({k: len(v) for k, v in FOTOGRAMMI_MINI_SARA.items()},
-                         {"riposo": 60, "saluta": 16, "lavoro": 21, "finito": 14})
-        mini = Path(__file__).with_name("mini_sara.py").read_text(encoding="utf-8")
-        for atteso in ("FOTOGRAMMI_MINI_SARA", '"saluta"', '"lavoro"',
-                       '"finito"', '"riposo"', "Niente sfondo"):
-            self.assertIn(atteso, mini)
-        self.assertNotIn("palpebr", mini.lower().split("esegui_overlay")[1])
+        spec = Path(__file__).with_name("SRE.spec").read_text(encoding="utf-8")
+        self.assertIn('"mini_sara_fotogrammi"', spec)
+        self.assertNotIn('"sfondo-sre.jpg"', spec)
 
     def test_0911_foto_schermo_solo_livello3_ponte_autorizzate(self):
         scade = (datetime.now(timezone.utc) + timedelta(minutes=5)).isoformat()
@@ -1274,25 +1062,22 @@ class TestSaraAgente(unittest.TestCase):
             dati = app.avvia_sessione_controllo(2, 15, True, True)
             self.assertFalse(dati["controllo"]["foto_schermo_sara"])
         html = Path(__file__).with_name("interfaccia.html").read_text(encoding="utf-8")
-        for atteso in ("Foto schermo per Sara", "solo Livello 3",
+        for atteso in ("Foto schermo per Sara", "Solo Livello 3",
                        "mai Cloudflare", "cancellate subito dopo la lettura",
                        "checkFotoSchermo"):
             self.assertIn(atteso, html)
 
     def test_0912_interruttore_foto_grande_e_stabile(self):
         html = Path(__file__).with_name("interfaccia.html").read_text(encoding="utf-8")
-        for atteso in ("interruttore-foto", "width:68px", "height:38px",
-                       "let fotoSchermoScelta = false",
-                       "checkFoto.checked = fotoSchermoScelta",
-                       "fotoSchermoScelta = checkFoto.checked",
-                       "const foto = livello === 3 && fotoSchermoScelta",
-                       "if(checkFotoVecchio) fotoSchermoScelta = checkFotoVecchio.checked",
-                       "if(dati.controllo && dati.controllo.attiva) fotoSchermoScelta = false"):
+        for atteso in ('id="checkFotoSchermo"',
+                       "let datiCorrenti=null,fotoSchermoScelta=false",
+                       '$("checkFotoSchermo").checked=fotoSchermoScelta',
+                       "fotoSchermoScelta=e.target.checked",
+                       "const livello=Number(b.dataset.livello),foto=livello===3&&fotoSchermoScelta",
+                       "fotoSchermoScelta=false"):
             self.assertIn(atteso, html)
-        # La vecchia casella minuscola nella riga generica non deve tornare.
-        self.assertNotIn('el("label", undefined, "voce-riga")', html)
         agente = Path(__file__).with_name("sara_agente.py").read_text(encoding="utf-8")
-        self.assertIn('VERSIONE = "0.9.15"', agente)
+        self.assertIn('VERSIONE = "0.9.17"', agente)
 
     def _compito_aiutante(self, task_id="aiutante12345", prompt="Riassumi: ciao"):
         return {"id": task_id, "tipo": "aiutante_locale",
@@ -1322,14 +1107,14 @@ class TestSaraAgente(unittest.TestCase):
                 app2.imposta_aiutante_locale("si")
         html = Path(__file__).with_name("interfaccia.html").read_text(encoding="utf-8")
         for atteso in ("Aiutante locale", "checkAiutanteLocale",
-                       "interruttore-aiutante", "Acceso · pronto sul Vapex",
+                       "checkAiutanteLocale", "Acceso · pronto sul Vapex",
                        "Sara → Telefono ponte → S.R.E. → Ollama locale",
                        "/api/imposta-aiutante-locale", "Ultimo compito",
-                       "nessun Livello 3", "STOP blocca tutto subito"):
+                       "Nessun Livello 3", "STOP blocca tutto subito"):
             self.assertIn(atteso, html)
         codice = Path(sara_agente.__file__).read_text(encoding="utf-8")
         self.assertIn('"/api/imposta-aiutante-locale"', codice)
-        self.assertIn('#define AppVersion "0.9.15"',
+        self.assertIn('#define AppVersion "0.9.17"',
                       Path(__file__).with_name("SRE-Setup.iss")
                       .read_text(encoding="utf-8"))
 
@@ -1396,7 +1181,9 @@ class TestSaraAgente(unittest.TestCase):
             app._compito_remoto(self._compito_aiutante(), sorgente="ponte")
             app._filo_aiutante.join(2)
             self.assertFalse(app._filo_aiutante.is_alive())
-            self.assertEqual(prompts, ["Riassumi: ciao"])
+            self.assertEqual(len(prompts), 1)
+            self.assertIn("Riassumi: ciao", prompts[0])
+            self.assertLessEqual(len(prompts[0]), 8000)
             self.assertEqual(risultati[-1]["stato"], "completato")
             self.assertEqual(risultati[-1]["risultato"]["risposta"], "Riassunto fatto")
             self.assertEqual(risultati[-1]["risultato"]["modello"], "aiutante-sara")
@@ -1454,7 +1241,9 @@ class TestSaraAgente(unittest.TestCase):
             app._compito_remoto(envelope("aiutante-envelope"),
                                 sorgente="ponte")
             app._filo_aiutante.join(2)
-            self.assertEqual(prompts, ["Riassumi: ciao"])
+            self.assertEqual(len(prompts), 1)
+            self.assertIn("Riassumi: ciao", prompts[0])
+            self.assertLessEqual(len(prompts[0]), 8000)
             self.assertEqual(risultati[-1]["stato"], "completato")
             self.assertEqual(risultati[-1]["risultato"]["risposta"],
                              "Envelope ok")
@@ -1466,7 +1255,7 @@ class TestSaraAgente(unittest.TestCase):
                 ("aiutante-shotver", {"screenshot_verifica": True},
                  "screenshot_verifica deve essere false"),
                 ("aiutante-param", {"parametri": {"x": 1}},
-                 "parametri deve essere un oggetto vuoto"),
+                 "parametri puo contenere solo il profilo"),
                 ("aiutante-dest", {"destinatario": "telefono"},
                  "destinatario deve essere vapex"),
                 ("aiutante-testo", {"testo": "x" * 501},
@@ -1491,7 +1280,87 @@ class TestSaraAgente(unittest.TestCase):
                 self.assertIn("campi non ammessi",
                               risultati[-1]["messaggio"], campo)
             # Nessun rifiuto ha chiamato Ollama.
-            self.assertEqual(prompts, ["Riassumi: ciao"])
+            self.assertEqual(len(prompts), 1)
+            self.assertIn("Riassumi: ciao", prompts[0])
+            self.assertLessEqual(len(prompts[0]), 8000)
+
+    def test_0916_due_profili_allowlist_config_dialogo(self):
+        risultati = []
+        def ponte(url, token, percorso, metodo="GET", dati=None):
+            if percorso == "/risultati":
+                risultati.append(dati)
+            return {"compiti": []}
+        chiamate = []
+        def ollama(prompt, modello, consentiti):
+            chiamate.append((prompt, modello, set(consentiti)))
+            return {"risposta": "Risposta " + modello,
+                    "modello": modello, "troncata": False}
+        with tempfile.TemporaryDirectory() as temporanea:
+            app, _ = self._app_ponte(temporanea, ponte,
+                                     trasporto_ollama=ollama)
+            app.imposta_aiutante_locale(True)
+            stato = app.istantanea()["aiutante_locale"]
+            self.assertEqual(stato["profili"]["veloce"]["modello"],
+                             "aiutante-sara")
+            self.assertEqual(stato["profili"]["profondo"]["modello"],
+                             "aiutante-sara-profondo")
+            # Nome profondo configurabile solo localmente e persistente.
+            app.imposta_modello_profondo("qwen3:14b")
+            app2 = ApplicazioneSRE(percorso_stato=app.percorso_stato)
+            self.assertEqual(
+                app2.istantanea()["aiutante_locale"]["profili"]
+                ["profondo"]["modello"], "qwen3:14b")
+            for nome in ("", "http://x", "modello libero", "../x",
+                         "a/b", "x;rm"):
+                with self.assertRaises(ValueError):
+                    app.imposta_modello_profondo(nome)
+            # Sara sceglie profondo: S.R.E. risolve nella sua allowlist.
+            compito = self._compito_aiutante("aiutante-profondo")
+            compito["parametri"] = {"profilo": "profondo"}
+            app._compito_remoto(compito, sorgente="ponte")
+            app._filo_aiutante.join(2)
+            self.assertEqual(chiamate[-1][1], "qwen3:14b")
+            self.assertEqual(chiamate[-1][2],
+                             {"aiutante-sara", "qwen3:14b"})
+            self.assertEqual(risultati[-1]["risultato"]["profilo"],
+                             "profondo")
+            self.assertEqual(risultati[-1]["risultato"]["modello"],
+                             "qwen3:14b")
+            dialogo = app.stato_dialogo_aiutante()
+            self.assertEqual((dialogo["profilo"], dialogo["modello"]),
+                             ("profondo", "qwen3:14b"))
+            ultimo = app.istantanea()["aiutante_locale"]["ultimo_compito"]
+            self.assertEqual((ultimo["profilo"], ultimo["modello"]),
+                             ("profondo", "qwen3:14b"))
+            # Profilo assente resta veloce per compatibilita.
+            app._compito_remoto(self._compito_aiutante("aiutante-veloce"),
+                                sorgente="ponte")
+            app._filo_aiutante.join(2)
+            self.assertEqual(chiamate[-1][1], "aiutante-sara")
+            self.assertEqual(risultati[-1]["risultato"]["profilo"], "veloce")
+            # Nome modello/profilo libero dal Ponte: rifiuto, niente Ollama.
+            prima = len(chiamate)
+            for task_id, parametri in (
+                    ("aiutante-profilo-x", {"profilo": "qwen3:14b"}),
+                    ("aiutante-modello-x", {"modello": "qwen3:14b"}),
+                    ("aiutante-extra-x", {"profilo": "profondo", "x": 1})):
+                compito = self._compito_aiutante(task_id)
+                compito["parametri"] = parametri
+                app._compito_remoto(compito, sorgente="ponte")
+                self.assertEqual(risultati[-1]["stato"], "errore", task_id)
+            self.assertEqual(len(chiamate), prima)
+        html = Path(__file__).with_name("interfaccia.html").read_text(
+            encoding="utf-8")
+        for atteso in ("modelloProfondoAiutante", "Salva modello profondo",
+                       "/api/imposta-modello-profondo", "profiliAiutante"):
+            self.assertIn(atteso, html)
+        self.assertIn("Profilo:", html)
+        self.assertIn("Modello:", html)
+        self.assertIn("Skill selezionate:", html)
+        self.assertIn("Pacchetto Graphify:", html)
+        with self.assertRaises(ValueError):
+            sara_agente.chiama_aiutante_ollama(
+                "Ciao", "qwen3:14b", {"aiutante-sara"})
 
     def test_0913_ollama_solo_loopback_modello_fisso(self):
         catturata = {}
@@ -1537,44 +1406,32 @@ class TestSaraAgente(unittest.TestCase):
         return app, percorso, risultati
 
     def test_0915_dialogo_default_persistenza_ui_modulo(self):
-        self.assertEqual(sara_agente.VERSIONE, "0.9.15")
+        self.assertEqual(sara_agente.VERSIONE, "0.9.17")
         with tempfile.TemporaryDirectory() as temporanea:
             percorso = Path(temporanea) / "collegamento.json"
             app = ApplicazioneSRE(percorso_stato=percorso)
-            self.assertTrue(
-                app.istantanea()["aiutante_locale"]["mostra_dialogo"])
+            self.assertTrue(app.istantanea()["aiutante_locale"]["mostra_dialogo"])
             app.imposta_mostra_dialogo_aiutante(False)
             app2 = ApplicazioneSRE(percorso_stato=percorso)
-            self.assertFalse(
-                app2.istantanea()["aiutante_locale"]["mostra_dialogo"])
+            self.assertFalse(app2.istantanea()["aiutante_locale"]["mostra_dialogo"])
             with self.assertRaises(ValueError):
                 app2.imposta_mostra_dialogo_aiutante("si")
-        html = Path(__file__).with_name("interfaccia.html").read_text(
-            encoding="utf-8")
-        for atteso in ("Mostra finestra dialogo", "checkDialogoAiutante",
-                       "interruttore-dialogo",
-                       "aiutante.mostra_dialogo !== false",
+        html = Path(__file__).with_name("interfaccia.html").read_text(encoding="utf-8")
+        for atteso in ("Mostra dialogo nel CMD destro", "checkDialogoAiutante",
+                       "CMD Sara ↔ IA locali", "a.mostra_dialogo!==false",
                        "/api/imposta-dialogo-aiutante",
-                       "Spegnila per i compiti privati"):
+                       "Spegnilo per i compiti privati",
+                       "Skill selezionate:", "Pacchetto Graphify:",
+                       "Aiutante sta pensando", "Aiutante risponde:",
+                       "Compito completato. Risultato inviato a Sara."):
             self.assertIn(atteso, html)
-        modulo = Path(__file__).with_name(
-            "dialogo_aiutante.py").read_text(encoding="utf-8")
-        for atteso in ("Aiutante locale — dialogo Sara",
-                       "Sara assegna il compito:",
-                       "Aiutante sta pensando…", "Aiutante risponde:",
-                       "Compito completato. Risultato inviato a Sara.",
-                       "Puoi chiudere questa finestra quando vuoi.",
-                       "C:\\\\S.R.E.> ", 'wrap="word"',
-                       'testo.config(state="disabled")',
-                       "/api/dialogo-aiutante",
-                       "/api/dialogo-aiutante-chiusa"):
-            self.assertIn(atteso, modulo)
-        self.assertIn('"dialogo_aiutante"',
-                      Path(__file__).with_name("SRE.spec")
-                      .read_text(encoding="utf-8"))
-        self.assertIn('#define AppVersion "0.9.15"',
-                      Path(__file__).with_name("SRE-Setup.iss")
-                      .read_text(encoding="utf-8"))
+        codice = Path(__file__).with_name("sara_agente.py").read_text(encoding="utf-8")
+        self.assertNotIn("from dialogo_aiutante import", codice)
+        spec = Path(__file__).with_name("SRE.spec").read_text(encoding="utf-8")
+        self.assertIn('"dialogo_aiutante"', spec)  # escluso dal pacchetto
+        self.assertIn('"squadra_locale"', spec)
+        self.assertIn('#define AppVersion "0.9.17"',
+                      Path(__file__).with_name("SRE-Setup.iss").read_text(encoding="utf-8"))
 
     def test_0915_dialogo_ciclo_chiusura_riapertura_e_privacy(self):
         aperture = []
@@ -1594,29 +1451,29 @@ class TestSaraAgente(unittest.TestCase):
             stato = app.stato_dialogo_aiutante()
             self.assertEqual(stato["stato"], "pensando")
             self.assertEqual(stato["prompt"], prompt_segreto)
-            self.assertEqual(len(aperture), 1)
-            # Chiusura durante compito: finish non riapre.
+            self.assertEqual(aperture, [])
+            # Compatibilità chiusura: nessuna finestra da riaprire.
             app.segna_dialogo_aiutante_chiusa(stato["seq"])
             rilascia.set(); app._filo_aiutante.join(2)
             stato = app.stato_dialogo_aiutante()
             self.assertEqual(stato["stato"], "completato")
             self.assertEqual(stato["risposta"], risposta_segreta)
-            self.assertEqual(len(aperture), 1)
+            self.assertEqual(aperture, [])
             self.assertEqual(risultati[-1]["stato"], "completato")
             # Prompt/risposta solo memoria: non persistiti né in snapshot.
             salvato = percorso.read_text(encoding="utf-8")
             self.assertNotIn(prompt_segreto, salvato)
             self.assertNotIn(risposta_segreta, salvato)
-            self.assertNotIn(prompt_segreto, json.dumps(app.istantanea()))
-            self.assertNotIn(risposta_segreta, json.dumps(app.istantanea()))
+            self.assertIn(prompt_segreto, json.dumps(app.istantanea()))
+            self.assertIn(risposta_segreta, json.dumps(app.istantanea()))
             self.assertFalse(any(prompt_segreto in r or risposta_segreta in r
                                  for r in app.controllo.registro))
-            # Nuovo compito riapre/aggiorna.
+            # Nuovo compito aggiorna CMD destro integrato.
             iniziato.clear(); rilascia.clear()
             app._compito_remoto(self._compito_aiutante(
                 "dialogo-secondo", "Secondo prompt"), sorgente="ponte")
             self.assertTrue(iniziato.wait(2))
-            self.assertEqual(len(aperture), 2)
+            self.assertEqual(aperture, [])
             self.assertEqual(app.stato_dialogo_aiutante()["prompt"],
                              "Secondo prompt")
             rilascia.set(); app._filo_aiutante.join(2)
@@ -1649,7 +1506,7 @@ class TestSaraAgente(unittest.TestCase):
             stato = app.stato_dialogo_aiutante()
             self.assertEqual(stato["stato"], "errore")
             self.assertIn("non raggiungibile", stato["messaggio"])
-            self.assertEqual(len(aperture), 1)
+            self.assertEqual(aperture, [])
             # STOP durante esecuzione: dialogo fermato, risposta non mostrata.
             iniziato = threading.Event(); rilascia = threading.Event()
             def ollama_lento(prompt):
@@ -1708,33 +1565,37 @@ class TestSaraAgente(unittest.TestCase):
                 self.assertFalse(app._mostra_dialogo_aiutante())
             finally:
                 server.shutdown(); server.server_close()
-        # Launcher: argv separato, riuso processo vivo, failure non solleva.
-        vecchio_processo = sara_agente.PROCESSO_DIALOGO_AIUTANTE
-        vecchio_indirizzo = sara_agente.INDIRIZZO_DIALOGO_AIUTANTE[0]
-        try:
-            sara_agente.PROCESSO_DIALOGO_AIUTANTE = None
-            sara_agente.INDIRIZZO_DIALOGO_AIUTANTE[0] = (
-                "http://127.0.0.1:1234/api/dialogo-aiutante?token=x")
-            processo = unittest.mock.Mock()
-            processo.poll.return_value = None
-            with unittest.mock.patch.object(
-                    sara_agente.subprocess, "Popen",
-                    return_value=processo) as popen:
-                self.assertTrue(sara_agente.mostra_dialogo_aiutante())
-                comando = popen.call_args.args[0]
-                self.assertIn("--dialogo-aiutante", comando)
-                self.assertEqual(comando[-1],
-                                 sara_agente.INDIRIZZO_DIALOGO_AIUTANTE[0])
-                self.assertTrue(sara_agente.mostra_dialogo_aiutante())
-                self.assertEqual(popen.call_count, 1)
-            sara_agente.PROCESSO_DIALOGO_AIUTANTE = None
-            with unittest.mock.patch.object(
-                    sara_agente.subprocess, "Popen",
-                    side_effect=OSError("niente finestra")):
-                self.assertFalse(sara_agente.mostra_dialogo_aiutante())
-        finally:
-            sara_agente.PROCESSO_DIALOGO_AIUTANTE = vecchio_processo
-            sara_agente.INDIRIZZO_DIALOGO_AIUTANTE[0] = vecchio_indirizzo
+        # Launcher separato rimosso: compatibilità inerte, nessun processo.
+        self.assertTrue(sara_agente.mostra_dialogo_aiutante())
+        self.assertFalse(sara_agente.dialogo_aiutante_attiva())
+        sara_agente.chiudi_dialogo_aiutante()
+        with unittest.mock.patch.object(sara_agente.subprocess, "Popen") as popen:
+            self.assertTrue(sara_agente.mostra_dialogo_aiutante())
+            popen.assert_not_called()
+
+    def test_0917_squadra_locale_skill_graphify_sicuri(self):
+        import squadra_locale
+        stato = squadra_locale.stato_squadra_locale()
+        self.assertEqual(stato["skill_totali"], 37)
+        self.assertEqual(stato["skill_massimo"], 3)
+        self.assertEqual(stato["graphify_nodi"], 536)
+        self.assertEqual(stato["graphify_collegamenti"], 1117)
+        contesto = squadra_locale.prepara_contesto(
+            "Bug interfaccia", "Correggi bug interfaccia Windows e verifica build", 8000)
+        self.assertLessEqual(len(contesto["skill"]), 3)
+        self.assertLessEqual(len(contesto["graphify"]["nodi"]), 18)
+        self.assertLessEqual(len(contesto["graphify"]["file"]), 10)
+        self.assertLessEqual(len(contesto["prompt"]), 8000)
+        self.assertIn("Correggi bug interfaccia Windows", contesto["prompt"])
+        testo = json.dumps(contesto, ensure_ascii=False).lower()
+        for vietato in ("password", "token", "api key", "private key",
+                        "segreti.h", "/home/", "c:\\users"):
+            self.assertNotIn(vietato, testo)
+        semplice = squadra_locale.prepara_contesto("Riassunto", "Riassumi: ciao", 8000)
+        self.assertEqual(semplice["skill"], [])
+        self.assertEqual(semplice["graphify"]["nodi"], [])
+        verifica = squadra_locale.verifica_risposta("Risposta utile", "veloce", "aiutante-sara")
+        self.assertEqual(verifica["stato"], "pronta_per_sara")
 
 
 

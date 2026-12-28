@@ -1,40 +1,14 @@
-#!/usr/bin/env python3
-"""S.R.E. - Sara Radiance Entity, agente locale personale, versione 0.9.15.
+"""S.R.E. - Sara Radiance Entity, agente locale personale, versione 0.9.17.
 
-Interfaccia HTML/CSS/JS locale sull'immagine calda approvata da Marco,
-servita solo su 127.0.0.1 da Python standard library. I valori veri e
-i controlli reali sono sovrapposti all'immagine e coprono i valori di
-esempio dell'anteprima. Protezioni:
-- controllo completo supervisionato (0.8.0): sessione temporanea a livelli, finestre, mouse/tastiera, file autorizzati;
-- due sorgenti compiti parallele (0.9.0): Cloudflare cimice-cloud e Telefono ponte configurato da Marco nei Permessi;
-  ogni compito ricorda la sua sorgente e il risultato torna solo da lì; STOP ferma entrambe;
-- interfaccia solo loopback con token; rete in uscita solo verso cimice-cloud e verso il ponte scelto da Marco;
-- nessun comando shell;
-- file solo nella cartella autorizzata, cancellazione solo nel Cestino, nessuna sovrascrittura silenziosa;
-- ogni compito richiede approvazione esplicita, tranne Aiutante locale (0.9.13,
-  envelope Ponte reale validato in 0.9.14): interruttore persistente in
-  Permessi, default spento, solo via Telefono ponte, Ollama solo
-  loopback/modello fisso, STOP blocca tutto;
-- 0.9.15: finestra dialogo Aiutante locale tipo CMD in processo
-  separato, sola lettura: Marco vede prompt e risposta in diretta,
-  stato solo in memoria, interruttore Permessi default acceso per
-  nasconderla nei compiti privati;
-- pulsante STOP che blocca le azioni;
-- voce push-to-talk offline Vosk italiano: microfono solo dopo clic, una frase, nessun audio salvato.
-- Mini Sara 0.9.5/0.9.6: col Livello 3 la finestra principale si riduce a
-  icona e l'avatar vero di Sara a corpo intero resta sempre in primo piano,
-  col fumetto che racconta azioni, approvazioni, STOP ed errori. Dal 0.9.6
-  Mini vive in un processo separato: non puo bloccare S.R.E. ne le azioni.
-- 0.9.12: interruttore foto schermo grande e stabile: la scelta di Marco
-  sopravvive al polling che ridisegna il cassetto; a sessione avviata la
-  scelta si azzera, cosi ogni nuova sessione richiede un si esplicito.
-- 0.9.10: Mini Sara animata vera approvata da Marco in anteprima:
-  fotogrammi reali riposo/saluta/lavoro/finito, trasparenza, niente
-  sfondo colorato, niente elementi facciali sovrapposti.
-- 0.9.9: con Mini Sara attiva l'approvazione resta solo nel suo fumetto
-  (Approva/Rifiuta): la finestra principale NON viene aperta ne portata
-  davanti; solo suono e lampeggio discreto in taskbar. Senza Mini attiva
-  resta il fallback: finestra principale davanti come prima.
+Interfaccia minimal Windows 98 in una sola pagina, servita solo su
+127.0.0.1 da Python standard library. Due CMD fissi mostrano Controllo
+(azioni, errori, rischio e approvazioni Y/N) e dialogo Sara/AI locali.
+Mini Sara e la finestra dialogo separata non vengono piu avviate.
+Protezioni invariate: approvazione esplicita, STOP immediato, Ponte
+Tailscale, Aiutante locale solo via Ponte con Ollama loopback e
+allowlist profili, Livello 3 temporaneo e foto schermo solo con
+interruttore esplicito durante Livello 3 via Ponte. Squadra Locale
+seleziona massimo tre skill e un piccolo pacchetto Graphify sanificato.
 """
 
 from __future__ import annotations
@@ -68,13 +42,11 @@ from pathlib import Path
 from typing import Callable, Iterable, Optional
 from urllib.parse import parse_qs, urlparse
 
-from dialogo_aiutante import (TITOLO_FINESTRA_DIALOGO,
-                               esegui_dialogo_aiutante)
-from mini_sara import (AVATAR_MINI_SARA_BASE64, AVATAR_MINI_SARA_PNG_BASE64,
-                       PAGINA_MINI_SARA, esegui_overlay_mini_sara)
+from squadra_locale import (prepara_contesto, stato_squadra_locale,
+                            verifica_risposta)
 
 
-VERSIONE = "0.9.15"
+VERSIONE = "0.9.17"
 NOME_APP = "S.R.E. — Sara Radiance Entity"
 FRASE_APP = "Una luce che collega, non comanda."
 MAX_ELEMENTI_CARTELLA = 500
@@ -84,9 +56,17 @@ URL_CLOUD = "https://cimice-cloud.macanitho.workers.dev"  # solo postino compiti
 URL_MANIFEST_GITHUB = "https://github.com/smollox86x/sre-releases/releases/latest/download/manifest.json"
 PREFISSO_PACCHETTO_GITHUB = "https://github.com/smollox86x/sre-releases/releases/download/"
 TIPI_COMPITO_SARA = {"stato_pc", "elenco_cartella", "apri_programma", "screenshot", "controllo_pc", "aiutante_locale"}
-# Aiutante locale (0.9.13): Ollama solo dentro il Vapex, modello fisso.
+# Aiutante locale: Ollama solo dentro il Vapex. Sara sceglie solo il
+# profilo (veloce/profondo); i nomi modello restano in questa allowlist
+# locale. Il profondo e configurabile da Marco in Permessi, mai dal Ponte.
 URL_OLLAMA_LOCALE = "http://127.0.0.1:11434/api/generate"
 MODELLO_AIUTANTE_LOCALE = "aiutante-sara"
+MODELLO_AIUTANTE_PROFONDO_DEFAULT = "aiutante-sara-profondo"
+PROFILI_AIUTANTE_LOCALE = {"veloce", "profondo"}
+CHIAVE_MODELLO_PROFONDO = "aiutante_locale_modello_profondo"
+# Nomi Ollama semplici: niente URL, spazi, shell o percorsi liberi.
+REGEX_NOME_MODELLO_OLLAMA = re.compile(
+    r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}(?::[A-Za-z0-9][A-Za-z0-9._-]{0,31})?")
 # 0.9.14: envelope reale restituito dal Telefono ponte. I campi tecnici
 # sono ammessi solo con i valori inerti validati sotto; prompt resta l'unico
 # contenuto passato a Ollama e testo viene ignorato.
@@ -486,8 +466,9 @@ class _NessunRedirectOllama(urllib.request.HTTPRedirectHandler):
         return None
 
 
-def chiama_aiutante_ollama(prompt: str) -> dict:
-    """Chiama solo Ollama su 127.0.0.1, modello fisso, niente tool/file/rete.
+def chiama_aiutante_ollama(prompt: str, modello: str = MODELLO_AIUTANTE_LOCALE,
+                           modelli_consentiti: Optional[set[str]] = None) -> dict:
+    """Chiama solo Ollama su 127.0.0.1, modello in allowlist, niente tool/file/rete.
 
     Ritorna {"risposta": str, "modello": str, "troncata": bool}.
     Solleva RuntimeError con messaggio italiano chiaro.
@@ -498,8 +479,11 @@ def chiama_aiutante_ollama(prompt: str) -> dict:
         raise ValueError(
             f"Prompt Aiutante locale troppo lungo: massimo "
             f"{MAX_PROMPT_AIUTANTE_CARATTERI} caratteri.")
+    consentiti = modelli_consentiti or {MODELLO_AIUTANTE_LOCALE}
+    if modello not in consentiti or not nome_modello_ollama_valido(modello):
+        raise ValueError("Modello Aiutante locale non consentito.")
     corpo = json.dumps({
-        "model": MODELLO_AIUTANTE_LOCALE,
+        "model": modello,
         "prompt": prompt,
         "stream": False,
     }).encode("utf-8")
@@ -519,8 +503,8 @@ def chiama_aiutante_ollama(prompt: str) -> dict:
             pass
         if errore.code == 404 or "not found" in dettaglio or "model" in dettaglio:
             raise RuntimeError(
-                "Modello aiutante-sara non trovato in Ollama: controlla che sia "
-                "stato creato sul Vapex.") from errore
+                f"Modello {modello} non trovato in Ollama: controlla che sia "
+                "stato scaricato o creato sul Vapex.") from errore
         raise RuntimeError(
             f"Ollama locale ha risposto con errore HTTP {errore.code}.") from errore
     except (urllib.error.URLError, TimeoutError, OSError) as errore:
@@ -539,9 +523,24 @@ def chiama_aiutante_ollama(prompt: str) -> dict:
     troncata = len(risposta) > MAX_RISPOSTA_AIUTANTE_CARATTERI
     return {
         "risposta": risposta[:MAX_RISPOSTA_AIUTANTE_CARATTERI],
-        "modello": MODELLO_AIUTANTE_LOCALE,
+        "modello": modello,
         "troncata": troncata,
     }
+
+
+def nome_modello_ollama_valido(nome) -> bool:
+    """Nome modello Ollama semplice e sicuro da configurare localmente."""
+    return isinstance(nome, str) and bool(
+        REGEX_NOME_MODELLO_OLLAMA.fullmatch(nome.strip()))
+
+
+def profilo_aiutante_locale(dati: dict) -> str:
+    """Profilo scelto da Sara in parametri; assente = veloce (compatibile)."""
+    parametri = dati.get("parametri", {})
+    if not isinstance(parametri, dict):
+        return ""
+    profilo = parametri.get("profilo", "veloce")
+    return profilo if isinstance(profilo, str) else ""
 
 
 def valida_envelope_aiutante_locale(dati: dict) -> Optional[str]:
@@ -549,7 +548,8 @@ def valida_envelope_aiutante_locale(dati: dict) -> Optional[str]:
 
     Ritorna None se valido, altrimenti il messaggio d'errore. I campi
     tecnici aggiunti dal Ponte sono tollerati solo inerti: nessuna azione,
-    nessuno screenshot, nessun parametro e nessun campo libero. In
+    nessuno screenshot e nessun campo libero. In parametri Sara puo
+    scegliere solo profilo=veloce oppure profilo=profondo. In
     particolare model/modello/url/tool/tools/file/percorso restano rifiutati
     come qualsiasi altro extra. Il campo testo è solo compatibilità col
     Ponte e non viene mai usato come prompt.
@@ -567,9 +567,13 @@ def valida_envelope_aiutante_locale(dati: dict) -> Optional[str]:
     if "destinatario" in dati and dati["destinatario"] != "vapex":
         return ("Formato Aiutante locale non valido: destinatario deve "
                 "essere vapex.")
-    if "parametri" in dati and dati["parametri"] != {}:
-        return ("Formato Aiutante locale non valido: parametri deve "
-                "essere un oggetto vuoto.")
+    parametri = dati.get("parametri", {})
+    if not isinstance(parametri, dict) or set(parametri) - {"profilo"}:
+        return ("Formato Aiutante locale non valido: parametri puo "
+                "contenere solo il profilo.")
+    if profilo_aiutante_locale(dati) not in PROFILI_AIUTANTE_LOCALE:
+        return ("Formato Aiutante locale non valido: profilo deve "
+                "essere veloce oppure profondo.")
     if "testo" in dati and (
             not isinstance(dati["testo"], str)
             or len(dati["testo"]) > MAX_TESTO_ENVELOPE_AIUTANTE_CARATTERI):
@@ -694,306 +698,245 @@ def cartella_risorse() -> Path:
 # temporanea PyInstaller (_MEI...) perde interfaccia.html, l'app parte
 # comunque invece di mostrare "Unhandled exception in script".
 _INTERFACCIA_RISERVA_B64 = (
-    "eNrtfduSI0d22Pt8RW6RswRIoBpAN/qCnm5qOCS1Y/Mymm5SsoejmWqggK6dQhW2UOiZYU9H8MV+"
-    "tOyQZNkKKVYhOxRySA+2X+zwPjiC/BP+gPUJPpe8VmWhgeE65AdxY6dRVZknT2aePLc8efLezz7+"
-    "8sH5v3j0ibgs5+npnXv4R6RRNjsJkjLAF3E0gT/zuIzE+DIqlnF5EqzKafcwUK+zaB6fBFdJ/HKR"
-    "F2UgxnlWxhkUe5lMysuTSXyVjOMuPXREkiVlEqXd5ThK45M+AimTMo1Pz8LH4Seh+PG7PxFnURGJ"
-    "x9EkibJxLD7JoMDreztc7M69Zfka/wrx/vVF/qq7TL5NstnoIi8mcdGFNzfwaVTkeXkNP4TodqP5"
-    "RRGN3plOLw73Jsfdbl7k+DQ5OozgaVzEc/o63Y8P4XkZXVwk8CI+HO8fRccSxiLKsjhN81Exu4ha"
-    "e7udwaBz2AmPeu1j83HAX4dHnd3dTn+vEx4ethUAxE/WHgyHnf7hXufgoBMOhwjgKgbkR+8cTuPd"
-    "qAfPRb5cAo5xb3dvcIEQsE84NZ2LfPL6eh4VsyQb9Y7nSda9jJPZZTnq93p3jy+i8YtZka+yyeid"
-    "/n7vord3PM7TvBhdRUVLdlViNIVJ6k6jeZK+HgVn8SyPxVcPg87y9bKM591V0llG2bK7jItkio1T"
-    "u5NkuUij16NZkUyO4RfMagKll6MxTHdcVNC5ujzOoWPTNH85ukwmkzhDQDvvi0dROs6XUCcZ56K/"
-    "PzoaifS9ZD6PoFOxiBaLIr+KgK5++FugRHERLWNxlSyTq0hEolyVZS6W48u4mOch9UScw7tEJOIq"
-    "gq7CH8BZxPCMdFjkaZqIIo7g32WeQdX8qoAm8mWJhcY5NJblDEdDmMCnZTxfJDn8XMazLILCOMPv"
-    "RdDPRZHMo1C8vwO1wgX25RrAAVXn2aiIUyh7FR8TtY9gQFo4Ei87/YOD8ODw6rJ9HC0X8bjsFlAu"
-    "H/X3d454PhDZCPpfdMvXi3iUZCk8IHHH1VF0ZnkQwTwfMgjzvgsYzmI560uY6knetqoRWKIYUSGb"
-    "ru6JnFIGjMvsMpoACj3RE/u9xStBlNzr4P/C/WGbaATnJrtGygL8YYaS8pjI7CXTxEGvdyyXaQGL"
-    "e7UchQfjX72U70Z9gLrM02QiGG9aMZJaF9Fkgqsc1gvUEOEh1huviiXQ9iJPCFUPpdMYKooMB8Pq"
-    "OI2wQFR0Z4gPdLjVP+xN4lmHOnfU6wwHnf4+rPJhm1/t9zu7e53+gF5ZfR5d4hyNsrxsjYBioos0"
-    "nrSvp0kKeI0uCmw/i5fLVj/sH9rVpvl4tewicUON63xVIj6j3cpAAL9qH8uP3Xw6BRY8GixeWXBU"
-    "m9f5IhoDsxyFewM1PIBUNwLm9DKe3DDFMrMyRBtdQGurMrYJi1tWZdubzJE7tX2cIT1tRzhrfZ5s"
-    "i5bwjRiEe/jHJqi9QbtDMJMMOgskh+32hOaeg/5Bp78L/HfQY7qeFPmiq8Y7XRWt4eJV2yycaFXm"
-    "TufF5UBzUQDMZMXESmtjnEbzRasPzXZg2cK3Tp8gpnEJTXSXOMzYr/5hPOfel/GrslsWwDSneTEf"
-    "rRaLuBgD63LIEmeS8CjjZZlf259Y7FRJdm/YgNThgJDaB6QIYPQtzGSiOfQ0jV8d4z/dl8DtRvjP"
-    "8Qx+yI5y17tlvuAlaIHQqxgqj/qiL/YGdzfFgTn39e3r653x0XQ4HnTeOYgne0f9thykd/oHu8P+"
-    "WDEJ+fLiKJ5e9KgFEEbJqtyohf14sNc/7Lyzd9Af9ia6BRT7kwEBu0BaKLrRbJbkBeowWelbFGk8"
-    "LUdD4JI4Wv3dEIbDTDP9ApYf/0GrC2Xax992k2wCI7fXZ7JQE5LlWQzD/orVoNFw/259SSn5b/WO"
-    "KX6vs7+HjAe5jm+tMTvUi+1AL7YKMTXN41DPo4ff8xqtrVDABGTqLHM1AKKxQ0VRvhEO46LIi/ja"
-    "nePp9DA6iGo974OWtXvUGSAP3mtLmEURVSZN9pC4jKuELF5tz7mOjqDWGpnLc9Lr9HsdVPGGjXid"
-    "TpKra1s947nv3T32NHibZDpismYltiPV1zaTIlMsQRfh3lLEwHcIqWm0TCpjdSuH2PNywh5xQiaU"
-    "PbXg6+AFcMbsev2QezqvSbfP4n0fcdCybDhc1xq8L4ElqNL9CveQa0o+Id+Ry78JHEADVbMRnrQi"
-    "LHYCVkRFy2FueAVy/bfIUHrrGcrAx1A2Wlb//3CUmztsIHyEa0ksVyBCYXbiEanpsViWUZnv5EVU"
-    "kGJudHTUzLX9wHo5L0eq0TQFB73wgCdhCAir1Tk4ACK8eyy7uEdf1BwMKnNAa8jDBX+5Auti+ror"
-    "DeERqgtx9yIuX8bASmiVkeJbXfM0HLtoHHbANDwa3KZ2VVeS5iN64naluryhemPT8f6w57Pf7JEF"
-    "fWqVVfQYMmXb1ZLhFOw1tOk8NcjYrdUQyzlorV4VycZyCDbFy0sYfdLJYlgWyMkIGBqJk7hp9geD"
-    "UC7B/bBnZr8PTO4nzj7NLzGy2yZ43zPBNQ/B3rBBSjmMczAglumZLx6GmlrHzgMpkRQaju5BrGgR"
-    "FdCrTSiNFjTYWGvEx0CLj2PfvBLA+mTWZDGp2volLP5ksUyW9c4qVr6BtngQ7YEhDdriZDA22mLd"
-    "a2LxMWWa9KR5Yq9MxcgeFcCjsm/RcbFMsmQJQ6qY2QwdEiU6FqqcTPsYlItBArkmukUzVoqOA/rJ"
-    "UwgP+5pu9w+RthXd9od+OjROrH0pzgvQG65tx9DvxjkYClEnOE/m8VJ8Eb8Uj/N5lAUdcgxZniR7"
-    "sg9gsvtsaXR2e2Q2OVKjfygNECBbJJoeC3zCAVgmWspkzKQwYF3y9ilpx5UOqZKm/d6x45eyzBw/"
-    "eiyhNNOrNivSihm1ATffN4tduSGBAOe0rCfwM/as68FhW3VBFYe17hkHUktGaQSDMb5M0omH3fKS"
-    "IF40Im8Dw0hKsuni69u5DGLjUwHcRX6gF3eFQJgcakM9wKE+4mV/WCeE3aFaKF/kE+OlW4DwT0SG"
-    "ryrut4qQhyI+6a4JfyAXxxHqWK7frdJZVMfYjK9rYqSIdVgbq2vPk6QAsOQxg9bnmU8iEOQqGclv"
-    "1szJN+5o15YuusVTw8HGSTFOYxGVAhAUu8O7ndrc7u5J95VZ8YO2OBjcdQSLjzq0n+Wwyc8y8Kt4"
-    "5FRh5cOgs7/f2QdFr3fQ7vTYhSf6/MfWA3fZQ0aTy3616zrovQpoRcU9BN0Tg3DgbXo4NLBFmMBU"
-    "RNc1ot0n9kUtdAZ1qvU7dAjixbXtWBmsUboOmf8ceJjj0MAjY6oK4Ajr7/OaGjSJ0prj00FMMRls"
-    "JFyMWbDs9skSgQK7vXDvrrV0TFmY+ZhL7/dU6cGhXXrfKo3/ALmDZAONj5WuYXgkVe5DmAwtvPoI"
-    "wrGzuDu0c2MGOLzKx6r9ISlqBGoQHg0NBrsWBkU8Q6ErW9/dQxmJVQ4GUEzX6Fk1wOSYI9/lGsMD"
-    "pSRCjT23BjOuB4BtlkUguVG4EwvT9orsumDLBRBJQDuxxT1zMVlMO1uvCzltw6G2ES0NdY/ey7nd"
-    "HcIqs0T9/m2i/kDJO26zhH+gxRqRDmkN9IhKB/2qaXAApkGFkxPUSQyWOCg2ubMOWBZv5OtcJ7CN"
-    "s1ErhOy6iLLXLy/jIlZyE5QlsLvrfFWpD/tDVjrYTAfNEVh11Dz6e0dkEHpHf5+eth592eZ1XW/Z"
-    "s9yzIwdBgc6kLfWS/tuoJUOPWrKdMqUxLn3m241VYGK2MqsajNWexyD1zDxu+/lUI78tss847/qc"
-    "+r1bnfquoyLJpuyocJd/fEVOpVicnX/5qL7spa2LQ9xkoxKLY3rU3O5w3/ZPHLkEeOhaqExX8E8X"
-    "hnuBukyXlZQl7kzOo1cgc/vToi1wf8T8Y2inSZdpNmkPtvNZ9Os6Ji9P3itq2tmhCV+lZTIHVmPM"
-    "WOu1dB+okbhI8/GLmuT2b+c07uR4V0BNHEvWp9bOQKv0EjFcx29t5G7IIXkZArlsYvtOe3t7oOO9"
-    "c7E32O0fKn2CUGxojtV6S4OpDiOMYmXHlubT022bO1X2AurWiNwDkmb9BqOg4g1gQnCZApLwd1Hk"
-    "UzatYLFKcyONxC/yeSxgcSRZvoxGHBGwTCYxrFOxjGlvrCMuYIVPxsVqfgHrerFKl2isA2QYUVAz"
-    "VFAAUMsyLrXSE+pVTD9JqOAPSSL0Wy3hXWPNks3rrI3erdsSMI+DHokatS+hcAkjIGPL/7+GN/QP"
-    "7gpgC5KX0whcb2D4WAJMIQzqLHmFjqqCSArZZnt0V3u9NtusBwUf+t4fWpv1ez0Uu0dmr151RoSw"
-    "RsGUzq+3MGVZI+qzVbCrrZ46S3E17xo7UGRcxcXLsGz8nIiKdQyohpdWt6rLdG8dt6uZMg7a0p24"
-    "kS+UFUBLwOOyqM1u3d1o0UezL9Kyko0IIaI7aFI71+5ZHBgtxu6pskSr24AWyfZ7voo/wQlZm0jp"
-    "ifQYSsrtaBMWjNe3wCtxs5W9vu5n6A7ywLibRg2hCA1eXOPEtVc0GSpr9MrdntEriab269tJQxmj"
-    "gey6K9n1JpzH9mRb2789hwF2MeYiKqPNaPaoTlWHLMhoCR/XFeomRtZr+3Wm4aCz26NYIr2FXGZd"
-    "JUquGzY1jAC63oK0jel0K1jhAtYOjuow2hE0G3PLmqbt4UAk9upU70ciBNa5miTK3iR5q4J93lGl"
-    "H5CBBG+vnYCgqpQCK7YSPyCDTpQTAXdb5RdEkjHi9uveRGkvMrXIWvLJkCt6x+0G6VlLe2ygxLiu"
-    "a+km6fVsL0kaLZbxSP24fXePwF12ysl1lRVrEme3GjvuNifxvopyhdEtk3GUStiwzNcYbOVljdBu"
-    "l201ETZYI8IaZ48351xisEUtEAx0NVp25jkog7hWGhThuinp8rOhV/7YaxAMxa5ehcb5VNn5MAqg"
-    "cmLs8R6IZ+dDM67fYnQZ+t0wtNrjsdjXqgEV4h332/cbUL+7NeTAzzhtML3Dzfs09PSJN6ejJYyV"
-    "RrsSOVJxPvetaMU+eXYOAGiPesShfQWAKxLeeLHW9iBEZlfDbY89bcwpe1V/rsX7CF/Qm6NNg/zq"
-    "os2FU9sSBj2Eo0qtMkm2WJVcZABFBnuKYyl560T7Nm6brome2spf4NP2rJDgCvJpdBGn7nBZRopH"
-    "9DfuSm/k99Iu6q0IatBEUAeSoPR+MNTKS4+viHaiR3t3xYGxI/crduQak+1AuVr8Hh29MYgxx84M"
-    "sXe+6tFhGadlaz3ml1iUqMX87nu7y2arS/OeYo42cqtYwb3IDuPBG9Q+iMl8JpeGoxIcW7I4v/gl"
-    "bilOk3Ikw/ed2PxePd5dE2mlMRW/63h+s7yMurrgbZFkR+wY3CCUrC+PHMjIscO7nk3ItR6+W3YN"
-    "bdX39sCRwaEV0b+BSlvTCZq8SpuHjdA+DtLZqogFBv7hNg0UiAVyctA4bO8t7hJEYgpLPLFi1PRe"
-    "DoOJ1m1LHx3fZoLc4mQ93CRuSHtQfINaHZsGs0B3R20USYeWckbbcXPkxlJ6LG7z+cIKh457qCes"
-    "iIJ14UIVZHCU1Kbe3q7eqbGw6Q8Qgxo2DXvw6yKrZHDKOgXwwMITiv2OPsojWiZA86iHjIaPpFm7"
-    "uzaTvuGPKt7HDuDwFKvHynkKyRi46pebRjT39yw0deSRB3J117JT30mTNs7eXVXFdYuqudofqAL/"
-    "pGb+k5r5T2rmP5KaWdE2fCwjRO/UmFyKXdX2bVrJpuHtQ094e5Nzbt86NdiglN66EV/XEm9XVeRW"
-    "FrmLagER63bJDpuipGqBSuZYcMOAywhqPf68QNhfWTsHo4Sh62WiZ490HroniCtKfoU9Ed71IY8y"
-    "IB6iB9od01j3+VQKzHY3X5W4ZY4HwYmyfudF/HpaRBhg6tS5BnzMgcbdoUVGdHi8FR62b27u3NuR"
-    "B8Lv7ciz6nhWGf5MkisBU7FcngR0SjcQyUT/jIok6tLCPQnkyXPfqfMAz5nbkLQSIqq6UaBOsH//"
-    "P7yg6GR7miPm93YA4iaQWdEJTn/8i78Rn1FVgT9/H8gif7k0YLJIg2GJX+kgb18KRpD6BJWYL6t6"
-    "vE0RiEmEbAB4wEkwjxaLKDj9HP+IK/h6b4fruACsGsrZFpzeR3BJ+cNf3VoHY8qC008THJZbiir/"
-    "WHD6cI4nuNlosqvd24GhOL1TGVpLVWIi4J+yHdTDTulfTS64wmDU/+yPgLjwKxcyVc/x+KbsZIQT"
-    "Ls9OqrPrsawn/8h2UEk7vTKg1A5McNoLD8Jd1RaAM2XGab6ayOaIqjKcshxskxmMi2mGYNMAEE1U"
-    "BoDPInHf1e8iT2N4SoHUglMvRdaZD0Mw7++r1wwMx2a1DDyDqQGoITE9rEGTvf2HX/+b/yjOMCSF"
-    "XkdA8j9+9zfAjAswvyb5IhdJKi6ShR4DTw98BxC5D/zlvvvB7YWhjqYaElNnliXVUo0ye0DbAx95"
-    "Gjv9RS7GEarQLv3q6Vuyq8awMHlyWSnl7hJXJw0U2peDU/UK+OJAvl0oaBTqH5x+lYH2sgIWhRav"
-    "pKrOvYvilKlsDoMehfd2FtXqpSRIZng//K1Eqow7Igcdv4BFEWOcxQKoO0R45yswqMfJJOkINKOL"
-    "2IK6Sg0L1EHvsh/wOU2YWHA5ikcPbPo5fSAXQq6JAEp7KzJ/saqeAcuGCShKMueX4zi1llMTlK9B"
-    "63KgPFotL7u4HxWlL26t/UiyLxdCkZdgFCW31n4seatTmzjQ7b1HzlFbeDja+CE4/cLLU5qAPZBh"
-    "rUkmQGjESz9kWQqAQ5dXWR3HezurtEpX2uAF5vvdX3w5yyiJh6SJGAltlanJQp8M0m7443d/2Uyi"
-    "n+cT0CJBDollMkbhGmmezRZswsJ6SeQA41CuIsXGCRMJGtDn9ciL05WdZM4vxo7wxEd7gd6Ht3yC"
-    "EbfJ6KgPULPDZRTbxbB0GIB//5/UmF2cIt1fyDn4vRV2jTRl0r1h/mGFfYyHJDAG0nAjh7F4MCbJ"
-    "WxPFdazxNc427onRFu6qiNYi/p8N4lKuq/XqrjdoW4CsBOzvj8cwyblO2WKW9Ab9sOPMnf7od3aX"
-    "vo5ATqc6OFtT8boe/Yd/Z3rkIX/VvcfJ+DLB82dpRHTkcJUNOoJGHYsnfPyanhwmT7IPqdTV5Dwo"
-    "o/Q0ODPfUmie5+MxMWgEh6OPYoAkAgwMNHCVb4W1Vvq8mmCdnNQnXoq4NtcO/X813TAsUHeliMbj"
-    "JLpIaI0TJbEmRmeJNu+D1iy96ma9D0YTbcb8z/+3tX4169dLIV9GYO/88N/FNCpoDVQkgYP1OoWg"
-    "6olTdg4/PfCtgQdNxA+aQu0b8koKbLYUCcdusY8SBFIA0LtzaRixCKgvOa2zuRD1MQIH2Mex9neB"
-    "5jGO8QAlAWWOkVc51EguEkE6E6giRQFSAEh8uaAgAniQy9Rm92EDTqzgG63EVfPO2J54RBpPYuHE"
-    "DJ+4t2Xa1NVEyRd1x7RiAhwyTuNsjDSyHsbZuIjjDHeTDCJL/a5iW23VSfWVhylQDd6Xz2Cd/rGQ"
-    "D004ShAyf4sG8Vg+A4g/FfKhGVNXtgt11EProai0RsAhQJ9lBzoYCOXKFAz9srxpXVX92RWb2hXl"
-    "srC1jriA9c3lEiiqg1NYWpOK4LZXmdaMFXg2QVVbMDjpFh1S/ne5rPSTK2KcWGlXzthuBg4j3MDP"
-    "4JKYjHZVcyaNYn/CP/5mUYDXKSC9FOgXcUK4m0jR1dFQzRJnt6zSmrcCVBxR91h4K5BMZ2NWSuFb"
-    "sdKyBUSINhqQc1kGZLIBIOONASmq7QcjdmsgrHkywaNBZQasQk4IaXD6tXwUdRfHZ1Tgx+/+RIvE"
-    "QgEUwmuFCtcENVyAPTxVVNygUS/pVYMHA4NBhU3ZgZiaVz1UL05//Nf/Vqin6hhWdAETV4kGP1Dn"
-    "j9/9L2iNYepvvG5gpD+Wko/UBMurIHmKs26VcDV1FN/w9IjDFAPXLfHAywHOkcRYEUSMiTfXKKVG"
-    "ETZmOt7SIR3joFnLrdzACOmyUu/O6JWjjelkCUtL/hkmrF8C9yO1AA2Luj+ErcV6Y9LD80CZJcJK"
-    "zzAiEgWblENRk+wKFoztLknmszrEh/MZ9CAt/ahLB3HwU2XzQ0SGRuuUftpNRNIdsJWkPkONRELk"
-    "343KRYMTjOvyb6GHpEHaWzTiDoO7S4WO4Fra0DGuM8oaCtJVZvSMrWSgdgZQSgkqbQXteZvmoIgX"
-    "FecxRsF6poUPdZlpYZn1FR/1kicApfKsfbTOomEAn1yxU/D+1RXnNpLi0bN8PFOlfPdaq5IvTtUv"
-    "AWx0FaUoOBq87E2weL70vCm01oDAY2eGbPDh9Me//2s6BOl6OnmYcd+GR/4e6veL8vQO6mulKPMX"
-    "cSZORBa/FF89/uwsRs0BLOBovmzhKkHqCJf0th3O4rIVUI2gLd68EUFwLMG8CyCSiTg5FZN8vMIR"
-    "wMKfpDH+/Oj1w0krwaMWYDSQJvYAzAQUr9jwKk35Ax//iu9TKBp8kTqH/KiXwec5ngGHCT+h9vEj"
-    "zW7EfgFgE9LDDQV6x3fuaITUD4lVSBta0LcS9Xho83ULBixQmVyDjni+KtJWsMPP3WURh79czD6k"
-    "/p+8ew3mQj6Jv3r8EE05wDsrW/SpfRO0n0Nf70xXGfPcOWH8CWXka6GaQSoGhX/w6PFmAeD7bktt"
-    "HNBGH/8OMaSKuX0JZTQAqwR3Re7q2mXEhyKgQ06BGIkAt3thyG7u3ImWr7Ox0BjCwEXzqIUR3Xmx"
-    "zDsAoASD/ST43U/OYSDg5SJH19cJzpaFeEHeMZqt6GWUlGIal+NLCw6HuAC0y3wyklA55yjuIoLa"
-    "MhLXwR90zx5/0j0nuhoxRXZEIHvcPX+9iOE1Mt80YYLc+SVwlOCmI3dXJ68VaHFyAlTx6Muz8wB6"
-    "/s/OvvwChqZIslkyfd3SvUDSvb5pw4isskk8Bb42wa13GnLuF1kLqk+qkyG22mqHgAP0sdVGam8B"
-    "HKqXTFs/0wXzF21RXhb5S1pWNPEtBCmzMtLS+b0V5WfmrabLCOcCyR8jWMBGIy4bMhUUMUhUUjkT"
-    "mjs9a3HaAp2kI0isdpgzxNbsxEzoSFh6EcAyispYLgGsrrBna+9nMH56UNoaQoUEqaysJ1s1RenF"
-    "F6A+Q0H+aHVClXI7UqKWkUZnbHHRUFndAPvsBPsaTFKgRY0dkIgy0agPUxhkrvAEyfkq7rBYip+K"
-    "fCq+pCDSEHd6gUfwbMjqbRmIpUh6FjUPWABMNJCb8FgSs7HG2aRF6JW4VKjpdocRngQKibasNElV"
-    "FazeVlnH1RynNDDI0y7yb7+NHpBmzjtgFr+jb49wOr4qUsVDAfjODv2EN6slKlGoXRfJt9+ClR2l"
-    "ILXzSu1zyfwRruEFSq9UimtLMuaOqEzMRf5qk5ECIpEQeHmCPShHHADYA7iA0QrI7y5VhsSY7eRv"
-    "SkRekLPmV+ycf/SgU/VHhQiD9UyZ3Nj6z0dnPAVxCopMFVGyQptRJRrSLiRc0+yBi6obXjZOOloU"
-    "B5CHOkH7T5G4IS/ro+TvKpwUZwxP0wRNBefRq19QEAqWpGM4gd2sHIY1c0fnoQIHV3UWbE0lZOlu"
-    "JaTx89srFoGOzFJrOEP1Etbtk+ALNI8wN9oCZHLwcQJ1eD+/E3yeT0CBxm3t4GlbTrbVpD1h5WXQ"
-    "IaBqBkq3jFWtMkUgNNbhjuJHoY9CgPk8f07CNM5m5aWkoQ1ZjBkOjYScLuoI8hRJaey0zEHPBzSj"
-    "UGh/bWS7NlOhfVMPdK4cqciHVlNYPATN6Qwt6xOxd2yNqBomKmRhB4NT42dyOak+mznV8gjm1Rkm"
-    "PT5vMUJ2A+MINDGmmoyppmSqmdhUM/dQjY+f00grnJ8Q7Kdtq92m3jNHV//KxabKSbKTOpVnqaty"
-    "XM3Es+kZMGUN1dFootH2TA9pI8dyilUYk58PknPN4oO2hA9UNLHDYdghb1gaNIP/N1G6av44ZBct"
-    "B/7KLn6H71gRuA5EVvrP7c/Ig3nb7fu/4108WBbf/0bgyYL3eBuD5CkzZKumQsd+Z2FlNxLYiFvj"
-    "ewEw6SX6H0H+26DMROkS0kZpS0A0pJ+BXAqjyQSMABnHU2Om7ghYqpCOk3XrcBwPV2Kr0EZTGUpg"
-    "JFD8QjUMiIwGcqrq0Qz0VRHwIsRLNHCQJGj7E48eGKdU1fmk7lGAAjVUYApBjx7jidBxQivvbLXA"
-    "C28i1jgVDBgmsuZxzOIsLlrBGKyDF9A7NImUCeiMRUyZwcq1ooj8Xe4QkrOzwA6SlG6qSbHVWhBY"
-    "dfQgQePjF2alOGXoG42INCLir9FFlXiKenp+GWUz4GyCbZJrzbdtSGige1pULMuyX1SFn/8cNOxF"
-    "HI8vz15nINxBXQ5Q3XpJcZFAue43UIUyEA8tJQPkXz3qarHYWHSqw3kOdsYXYFa3gscSGdyuB2y0"
-    "5mRzaSKFjmnCq3vk264ZliIbzjQVlsQ+trT1wP5Ml/hc5ikYvFjuy8UCj0Ahe7hKRiYaA3fSHj1w"
-    "aoLxsELiqVkDdqE6RTCKmiC8xoTVwLGeLX4Jav/9EgwlWNYwE8YRHJBZTlDkma0cnay4F4ABMiqu"
-    "YRxXVxD6RitMKPhkGc9WiWLJCp6npmrxpELfRi+tdCcE1OettkXaVKh93WRUVQYb38zQCgEWJAtL"
-    "CMdKtKt1CeitYUU2+u31M/Yifg2LCgdGujOtjkIH+GUIpVgkf4KLKGg7LVRXnl4AWnXAtiVWdcVC"
-    "NkYcuWOpfuq3ttC4OSDc7/+uQrrf/6YDL5fu5jq/xL0ycb+YrJIsl2/YZ2p28TECAaw4+RmFRKWE"
-    "Aq88gfycVDzvqj3Sb/lButll/TJfqNfcwve/CYWMgmP1uEAlzQrNAIYxvvzhv5CrZpKMwQwVJagZ"
-    "l4nakD/m7HM//K1I5vN4glt6PkNUD+EjWPnR+PUIh22ejIt8SpdmYWgzMgaMklOxt7S1DvSEkUTA"
-    "PigyD+1diiTqiHmUEKJSfOJYJdkqD8XDVLhyFLH7Ol++EEkJ/DTKUFGe4nErUAhWqfg6WsSvjoW1"
-    "yS83NjGGCR/JhSCi1SQB6J/xOkcfuvYBAnywy8nmSFTwPG8wSq7AMYDw8fPVMvaNj6ZYel6jkerN"
-    "W8d1g/kcFJ9ZVX1FpkrV1CTU0GiQWAQYaaE2q2sReR271Cdsf00qNpcdd9exptMOgXEB0chQnJIM"
-    "ool1UEtHWXkaPNr+6NYhOyJS5xmg4qyI5vNIRmJgpFDH3pHKUQNe0MxPEs+6O5b4JUBzMJNgG0RM"
-    "eYA4c3UH5Qc1AKIXHoa9kViqSFLMeQY6YxZjavY0ucLTwDI0VA0PndfAOQJKQ3LOV0jVZQTcNybS"
-    "o7BIPg3sGwAXJ9yFA7xZE0kjmU4ugVmOzOMimkXS+FmA1v0yLybQzlf3H5AopisUoAugWyCSOa0w"
-    "tKFzFBewGisTp8d3ZLbb5P4ipqSNAeTEDX4ywLkwX6yR4ZYUbxq6LdgB7YmJoKWZUd864jJaXpKj"
-    "jC3bDp3KWi0ABZwjfLCh/qkwwWIsfS8BCZzoYpYzt0iTi7gAOBkXVC59+d4FhkEaYrqiS/2ippnq"
-    "8JYgy3nSf6AW+ryXOFDOlAlathh0a9Ec2SGfG2bpY5IdzSOJPR7jtwoXxFChiwJYExSkBbdaRoAM"
-    "dBEj6tFes4sE1PrTNvMW294DlbRDq6JdF6VUuOJGIrcsuww59oLRoa0Ix3SOPaZuVWlFK0JZ0Fze"
-    "Ru1ywGLaakYSVttYoohFGI3H+WKB4kq7YDzwSGTxkpfR6xIeSBkd3x0VKNNgYoBzINWhCM3s+MYJ"
-    "EUQtErDuG9Usn1Ac5yBx49vQe/6AiglMJbQCKp2gnIFpZTwFHfAS/R4I22xVgury7rUF/OZ5zR3g"
-    "c2Q1jczvogYXsXvBQQJHQotWIM0cM+0jw5RYJbjxFpWhWoygEBfIRtNVNsvFlSlQHyNFLTNuu6pb"
-    "S5QkPmqW+UiMhsB116ivrG7HpKe3gp1okexwnS4DtrCpjA0XU4N4Z83o8TRIdvHMYhcS8IcwtR5m"
-    "QuscB9FMpQfGzXMJZeTxzfugNXrqpU5bHedqHKkPpl6oVHa74dbwuqoJjVdlPBl6ZXnzdmN77dhz"
-    "mVq3LW4ma7t+JfRCKobGDzVORq8/oj2izViZqlDnZeegAhHXpyIaSV8FWpJnUuwu82KG0RjoNALB"
-    "FOMUiQd42G+aRnjlVaL5F/rJS9WMw8xyNA0WOar7LM634W9SBAEbIHWupLAvkl1WeyGbD6x6gCC8"
-    "jLEW9Y4UeQ7SYKtE7uQxjOXKbIVJNf0qAaoipWUuAyU8RN00cNwkakHJjKK4zCqUKp/68O41l+XA"
-    "mmdGm/xQBBgRJNMwm/eB+EA0VIHVGdyE9lrlbUjV1kgGGjOdyWHA7puZ9PQRFgG3p1ZBU6ef//jn"
-    "f/V//ucfCdUlLs9Cwbdph1a0tfm6uZtIVZLuooV8DHxFlNMQN969BQj85/mESq0aoCD/kNo5lQOL"
-    "z1uu4qB6qPeNCUewQJah6B8Nwv7+YdgPh73R4cH+0AvJcVjpUcKwAtqZ/rDyYSTkJEEPOKLIO2Dr"
-    "HFIG2SqX8I7IZr4ya349/bP8ZRWSUDvqWxIFVbPJgoNh/MUUaSjjpaHYJnPPJd3Z5/kglvNMhQ0o"
-    "LhBw/2YJnvTjbyOw7ilJ09UqL+mIj6CBxUj+kaqAGjVPih+DOtXQe3/hdcTAzd1GCHKAtiAFNa9e"
-    "xKvkgG4Mi4A2dD7btRyPnXrpb0Nhtm0rcgyq7dBrf0sfYXBmlmzrTic6eST1hYr6RC4lZ5JMaXeb"
-    "UYXe1kqt2QiiGDefzxiYzZl0X/vXt+thxiHxlbdJQNbwxtZQYA5KZEKQZDtLdFAeOKJeG7K8qCh0"
-    "z8EhXibUOEekOTpiwkkaujyMJuaFpdkz6OvI6rCU8c8IgZHTtxvbY04NWvvy3pAj/VVuQauwTtA4"
-    "Me63XJEHvRJGxPGdHScOtLpz7uqaOPF+AnqEn1wCMqW3U7WpXtfVL6ukrzViTX4dq70G3cpe153K"
-    "+uvUmqi5iuUaQU8Rm5CLIp4nwup5iKdXxFK6FQqjO4LehEzZiQTruOxak2Is4VpL0qNTWVaB6mZ1"
-    "qsgHmWyl9luV6qr/I/XVuDXNZmBTVR65nM8kyurklE2k1xH0+tDrdMU6pFJTDgXSOtnzlbDnK7Gc"
-    "ZMkxHlSgWPJCnUnmvAtqX6DRnjRonbAZZl6AFvTkqYkn0h9ULNH6TktXgs8ZrMOE0Gu4ymZ0vlYn"
-    "XJR7Mx3x4LKg2CvxUZqPx3ju20sKxn9u2sqnBjl/zNOGkqMejIOndIKOaSu0Y7l0HDVuMnl4xIKz"
-    "xrCj3LSBxbdmEgirq9GAYtf64VkyGVkYJpObKoKwilfoYK/i+Jjf292nF9thJyu9BXb2aOOodBQC"
-    "7WMvudmxXhZVR4qwqv0zFOehS9VrVXtLF4msZfV6HXdQxT0MzSrtRj5GQPfbMDRVwePHwC9iluYX"
-    "uD2wsNKaVPhDOVPOFQL2TFWxnCy+VpAFlDMVZv6hZdrqtzfPhbx2Rzx/RCyfP+rgGLTCHpRF+sH9"
-    "tPzgLLjheNsoXSYRbVAuiG1Q6AXdvqfSJByzBElpdykD4mFjgMM9wA5BzQfYJW9UhnS0jxMSCcps"
-    "hsd8k2VygVsJyFzxvSzbZInTdmG0VYSHFSuYzy9krOAYextBb5dBx3rAs5m5erO8TKaVAlfB0wqT"
-    "oyT+WU1NoabCIiY7q0UAAA6OcdA2rwEkvIVBt19Ss/D6jP7aHxR2Z/zDfNr55oPWk6j77dP2uzud"
-    "1rwzbp+cBh8EH4zBpvsKk/aDQha32m0nPmKGmUYvQBM1m6yEdVv1aZ02LnShrVauUlyJkLuSwpFl"
-    "2aiMGI8Kr6JZV4QvG/fwI72DXeO36oPdFAa8KcVPfr+1QzrWSlVwD0oEvMJyvvuq2lhFeHHkHXaN"
-    "GGgtDETId5gwFn98HE+jVVq2nJBUzbA0CBM0IvBQjKIcMM7NdyCNz/KXijQcvf5JIB11QGtMooom"
-    "53EZBU/DJBunq0m8bFGz7bY8y2CAaF8IjEV+FTcGvtgDgPGTq7jWM+A6NDhKQXKjY3Bh/fP4dZuL"
-    "hche5Wpr+4pDb2qlsYfewtTpWnEeCm8FHJ1a+ZdJZpe2PvHgmU9vs1IY3C/zJGvBgm8be+5G/dBT"
-    "sS4AqXEenMAiewUq6m+Qf7p8Xeiqoq47DaZsG3kry/u2QGshCs42qGnO7M2qGpakxe2UEp0yFLlg"
-    "eH69WXIn/8Ovf/3X4kzFQHClkQx/yHG7CmHJxxv0lctXvDf5jHcWyuRGblYK9QKLWuEcarNfVTef"
-    "nulPuNx/+Ht59i+4kSWT7Bnv5UtfPafmQjsxusJwjUlOkb7SL897E8By8jFmYr9IvBJZDyafeS+1"
-    "58swXXm4VUeH6LG2ziDo2q68UeekPeW2Ejlcr6tQ6FooGBzcaTVN+faEG2gApDIxASFzV1LUVj0q"
-    "ZiRN0LzEPDmoeBcx4wjK0g6HVRWxFR6DXcMkNUJGj6JOlVEKfdTLYjmBaMeuZEKxSWPkTLhJtAzl"
-    "r5LhMoJMXIq9YCO3Fi1zrANqOrz3nHBgTS2GZs2ONjILi3w2Mhato39yXXXk4rGCg+kY4JMnfby+"
-    "MPhMrsY+0r8aX/zdH2LN4GnnycApOMCPH3B80o4OT3Iq7DoVdg3PqZTa7zWV2u9xqae1AzENmmU1"
-    "8llyK8VrUOrvbqjCvaUSR9H2vgUF0qk2Fx4WNSIBc2Ofq1EU4NfvlIZXW3uqmqMHKtYt9xw5+u3n"
-    "Pxe1lyGH2635hHtYAUdDAdXeIgNkagKqP1Icug70xvfFObxN8XG4d7quHDHqJispytBXG1GMVs0u"
-    "52/yLI3AY/DSAuCzjyrbtIawJXFwxa6B22W4fsFtteM598Rl3a0FoKRtFAVZvq4oWFm92pVTVYZm"
-    "TQxSHQxN+v1q/N+71xUQIdjMs8sY+O/ND39W/4qx9Pgt1MGVUdqUAKVZBGNClDU7kPOZYZzwEC6L"
-    "MRR/ThNmcDHZPzZIePDzEj5/DK2EWf6y1b55bsOHTiG/WZeH5ZgRUWdXfx/zqdPR1V7vrvORM6k/"
-    "pkTqWICS9msWVpkXqOaRLdvIlXXHFxoSvlhjS4cD1vLc284P+IzmjPhtnV5dJ54d429imKKijDwx"
-    "TJU8M6YLXGM7BLnO7RhyufZxddaajpE2LLrgASccsuJBpe+9Y8Xj0kcmtlB85gTb1lz3rKutCdtd"
-    "o7xI/zAm4Wn0Q/sG2qr3dg5p73BXhsxqxJGRdqgX13CY7GoxUdaRk+HbE/BV5Mh5oAJvZ1Cu2Vop"
-    "+LwNz+bidZbthkXLXHiu5Juiw/IEdL7AUkuCvolcR30sQKs3zaMJfBqIj9XD01ryAPjvSaDUFii8"
-    "K75WDwjGVpvxlPEeqNf2mwaARUIbSFBhKB7L30+fumegMNbyU8y0dEJdCmGoJg/xPo9W6wlugzwl"
-    "uqAT86jx4diHUNA6dqpfoYJjHiyVJgo8Gzaf8gD6JwpRqeR8Nwo5oZkXn0SYKYWQtDVxMDLarmfL"
-    "OonB7cn9nlYi7tkj8CEHIrNt2ga1qEEDNn0kzxe7vqGL+A1BDtrUmMuep8BKgDlrBRN3YTkS2cVi"
-    "TV1PTURgfV2ZDMrVgHHsFdVTmLlWf/Uvd2moShWWRIm1GieR0241zKIiBNwgvCWRjJ24QrODuMCb"
-    "NVYRKZ7+GYEJ7eluj0QLY5vkLmLo1CdKXc0v4gLrVL/bS2skngw7YtjriKMB/P+gI0CNePrk86i8"
-    "ROWiZeaiI3rtp5Zw0v2U2sZLqYfYiHwggrvG7Y2jZ8Zf1wep5s4NFWyYNynJdBeYdo1yz1Fx4oNK"
-    "ATOUmoHh4t5kAK3R+lA8F613r6vFb+62n/MS84i6NcurlsaBxKdnu5PfN9CdUBVvs1hVsa03DLHR"
-    "wLY5q0uJ4HrzOeCePEo4xe9L4xD0zitqipYc4JN1YOFgmM+I8vRg8quzuFwtwvhVbA74UX7wUDzK"
-    "E0G5rsUkXr4o80VHZAnFNP/Lh4/074/un+vf8ujKupMVjjz42RMtAzpqKi23vhEnt3XUuXqDDi+g"
-    "l1FniF4mQvq2KEP0Eo8Oks8LHifc6VB8QcNDr1MnoR5tJg6kK2Fd36T6ASg8k8J1O7xzfWJKMJhQ"
-    "CmaVp5fPGC2jIs2P6WijSsgK2uMYFEkrSJmjudZ6uxhyfYU4LeaFExpB37aNDaBKFgJVkqfvvsGk"
-    "KxAy2pm9ZSSff2yKKtTfvUYYaoxu1AuMKmHWdqOOv7japT4dlvPGRmyOvrmnYtP36Ozb2S/udwfD"
-    "fRn/bk7ChaCmTYookYIQs2JeRdm3shXLiQkiEc2DZrta4VedrOeKfkRU7e1zE2siy6xnabrUT+Vo"
-    "7vyoAj67yj+T2AsrWZ13hiy6CK3ToOhixsvJxuqMXpziOk6mMKjqvLLNEPVE+9bJTWW7/ysyRrZL"
-    "56DPqNc2JPQXJ+eznYCLPm+5x6CqdStQ3dgFxWOqSFmJgT2MRW9Qy+pbMgF1FNQOcIQhtXMLEeod"
-    "3UBNlZFV6g46Lrbm0LZOlO3m21MJs+1pJWtTfZE7mt9kpI0YKDUM1Ce9iU+BfPfVXXmf4u13Mm+j"
-    "hg2GM/T0PF9g6hX3JadQq6bog/YoR5/casf00MmZPrOJPVuMQXPS58ft3POk5aEHFAqQPxZ39KqH"
-    "y5GM4TsmxcHvTpAQflcH2aFMU9ZyKqd6M9LhDvZdIHduVOpWMM6Sj4r4al0vYEostOXBV4nk5kht"
-    "gJJJQ7gmgriWiJBgONZJNMbDw9I6kUkIZSnQeJ64qVo61lmcjnMAw1KDuHaYTJQatLMjPo+KMd0+"
-    "IXfjAOKIo2/TNMlm8gg/ZY2Ir2L0NIHRRGFQdNKgo+BEKWYsIUeGzOU5hY4sUTqtQIOis9I4xLj5"
-    "FiotVCPEq8vpUdub6UTWsALW62D0QLRrId8bVz+XGYLrwfB1ECZY5OaOc5zm6xgTbMikuG7nVOZR"
-    "q1i7OcWNLGEa9RzjchozQ2A3VCnaXn9O6NZGaUTqzcqhqzVsF2/ffi6l1jyOYS1vvI4Ze3CZpJMi"
-    "zlq35f5su3lbUU2XXEOfEsXFUc3kLJ8REb1CgTcXr8/iNB6XeXE/BdYvr9GWNxl3RChvv5AvAF3l"
-    "UdK7oad37I1Lk0StzGezFGPq2LPS0UXw3gboWMiRwicatbY3UyknoEYNyHmtLrySjMAaW8DRIMHh"
-    "ToAEDkNu5Yj0A0M41n0v2FvgAa1rGe11RjJpxLulvrVjoSEvLWhX0/bawuqJxOIpKXjqeoNAEkv9"
-    "1oQqsKrYWANvm9MhnnMhTePLmfL04Mq8udLmc2w62qshjjCNUsxHbChYFjM5hyvpyTnrsuW7/jjS"
-    "75v84cYbLgvLaj6vuHLS4dWVzAd8d2Yq6lSA7NM5/iqSVbqTJlV+F0y4XMlr4ci5+q/YuSoDh8nH"
-    "6hZ38o8Libpn7UlPQkf8zN9c26lfzWAe4AXfgVYmr9eWzVRexps72j1FLRoXlfKzk8NjDY3IQV1P"
-    "RbgI1Sn88hwkd74qW+uM7o7oD3o9rUo6CeHlkVcV923TV0Pst9oXMHnuP8rzNI6yFldXN5Y/Y3FL"
-    "qfqriRblwqpfMtuuDa9p6EM5LVYueRk+TM0WKgH/M4UAqAXok1zzmRKOe9P3y5lozO2/Bqo5PePJ"
-    "t2lmzM4UiR7jtsVK9a3BVb5HE6O+HruF6f6dTSrIHKieVUO+CExrxPX4MW/b9bxL2ymOE/UpA+IA"
-    "/fMvH9GkNV+lHFhKCsiZk1qmmjdvHOaG7dKNACYDhCpB+pq89LSKZSXrDCKqk8qwX1qdCP9YhmOq"
-    "JAB0+tg916vKW6lcGCD9mkTat4MbDTqtgGqtrYWLufx5A3Rpz3j8tjhLDZjQqV80HbSt8VNXCnon"
-    "WmWqgwb62FNU9ErdTxmkpIHZ1wTeAs5+DPmyQQPSc52n24Z9e+C6hu7w3oPT2MTUBZnTcr7pPB7G"
-    "yDC7GDAG32T/8Os//m/iPqXtQNdUlFYOgYdyy1DNl71cbEj3uR35JRQcwP/jd3/hu+Tlx+/+kpzB"
-    "Muse5aGwd7M8SgKww/pb28Xq7BJ/aJyLXF07VT1AtNfR9syN+FCcZZTzOU/ts+Q8IjGeB010Dg6d"
-    "iUNnFH9Peuv0sS3r5sdom5sfzbrTtzfUzJAwDH2p+sOxLKAgOLf6eOlNu3T48KRNd+rTE19B0RX9"
-    "pxbh6zuGONAdk6oc3zH+B2KmdF4yMmlxFDMG6avks03UqhP6Ysu2nRjZBWmK6jssNyptx7VtUt4Y"
-    "H1bhnzksAnpj987UVbdMNte1y0rLzFNYA75jh/mpQTWBLpbAojs3ZNANFYZ18+41hdTRNjXoBOlN"
-    "V765eF3SITi69YLtMayCkZ8GDqol9SuHpErivYvIVD5WanntRrL2/8Ngu2p7foHmi1H0BCZuH42o"
-    "kXCuRasrk0HgR7fBstO+/DrkW8xjaQr8jCM3PXN2gpkZ1qLhGPCIiQLaZJGiHIiSbGnMUpY3G2ZD"
-    "YCNWumUfO2kLv+bJOpHJt8Mzyr39OB5jciqyZGFdym8v44sXSVkrofy9TdnVlV2DDkn0/MfZRGVx"
-    "FZzfWdrXTjpF5wKvajJ3bW9zxUo6craizP1d526mf3XZjYbK5+lwiEPBWf6TlG4lpys/Re4m/R/p"
-    "nLhuylzUXVQG3I5KgUvcXDsFshw4UJoYf6LKH212AeiFe2ouVNWAYr749GP7ROaTb1a93V6vi3/2"
-    "p093Zh2tiliF/jDqftvrHgn+LpwjncsP9EuV3NpxxElpjgPx1cOW5Rqn8SG/gr7sXDkT8EWbCvg8"
-    "Z9IcrN8WYFmr6poHNIH05Q3ak1ZaHLNyycGGrWirmPVQeV2A6zrEmxeMa41LtmWNCvPTbbju5soN"
-    "E7Iz57XrIRC8falD/cYIt7mfdEGF5RvSRz+YB/J9CgojdTji2vGE/rQbFhSUhtF7m1sjeMRtkpVn"
-    "Gs8U1Jbc+ZAkcUKcg73JFgPQN495eE1kPBvV9eCuFjq7bq3psnh9fcd7BQKOVWvdJQj2add19yHI"
-    "gNSCozjxVrgzt/RXqDJjBZVpHncKsThI5gyjaoOk7D48D8z7glXNvgEPZIt8tYrHLC6/zsEiXtqo"
-    "SBaIELBaOE0wj3+LIzBPOUiRWga9SD9UGB6eTiuXv5+Uly3ATir2sqfxfJ5kfORENUVxq6oF3vqK"
-    "02X0BmkVVdo3UGwcv5nGkxjoM3ozS1ZQ780iAt4Nb4G3xm8mYBhHO0mIg0SgQrR+2tZwXWFXUfJo"
-    "DGASFQpPeuSeVsmLqiMFz9GLFsFhHYKv+nsG+sPO+5jzXOc6v2J5rLf2MKxBHdxTdtH7O0zylbsW"
-    "vTcLfFkkM4o/sVi3utmgQRyZKoiqV4Q+//7v3r12C0vxcfP9b0hls3dwAnNzQ3398PrY+eaihfnz"
-    "33DITIkbM/y7TN5cRJj1+JuLHZ4dpmPJmDx5q+gGU8W5q8wgoEOnXB5zzGFLscBzjuy3ouvhLqT9"
-    "EjqX0kBdgKzrgq6wUV13M0X2Vd0Q8AYjAkEhSvAHnrLevJv6rtfmrjK5qIKl42Ko9U08Fp9YZdfj"
-    "Ly3vN8oR9maZoEqW5m+uInERg9zw90NdZKY3QpAR2i+0EavvqKh1i7xt74GlkLm+I3Osooit68dk"
-    "/7asZecauGmaAhVl1TgD6lo05Q3Nq6NeK0CBY3Rw0y7dQENkF7+Rp9veAPHJFFx0uvcfZwYkUlvO"
-    "gK/WRjOgzm/fOgOyIC5bxOMyFxhYnxPHjppmxVRqnojqXSJv6vcfbLigNzjxOhK7HZ1qvD9ce/C1"
-    "kSvUjsmbo8KyM+h65IPFdLpWnfrd9R7Zr42dHyon7fnVijaGEhVuKz4GtolcFT+ySz0lkJ6R9lzc"
-    "8oYP0ZsXGw71muP62wwbQFnCeKsYJTkwGEVc4a1NdRt6ysf33jeT+wbFs/Nmw47WT/U19s8cOEzk"
-    "fqQ8x0Zn36TH1Xd+rdbbJkgNvZWHAe3uqswBb9FjzzHBDbrMtdBMQM1Lok341julyjZ2R3djmkOp"
-    "9zH6pJgDrfKBQv1iww75TuJt0COqhr4EWGLv2fcW8cYC4wKLTWBM80Tm0Kr48NbMrA1eUUMFcsP4"
-    "/CHtGzidp73zHZVL4o0K5UneYGygb5jMVa4PaI82Vxac8WzIZsgh4tzbVc+T6ASRqI0USxxa112s"
-    "+2hSLbbtXIvVXIYnpm02XBZ8yK6qiy84EyHtTFk9RdieA39OWrpN4JoAxApwuzG7UAMc61i7TikZ"
-    "rdEdHumBwJUGyu+S9sUw2ch76j4incHPpJSkjJtImWAiqz2nuorhAt8GzmbqxtZpGhsW6vP76nKl"
-    "d6/dzJM3amVF/oVLSgIurufO0twUoL6e97l3bZpA7TfsZQvfby3Gb1CSr8CKb79ZjIF94ZdtmZd9"
-    "N2slbMuzqG5TQI2SoS6zWsPvcr4VsST32P3a9cQ1vcUL0uFx3EXJ4iyK8QwoX5/xhigbVHWgPRzT"
-    "BlbXfqM+eDV3D7unTVQ7Dw9faCUTz9gXptV5+VvU9cpbhGNdI/Jbm+PKXefe5cDjis7A2nXttQmu"
-    "w3MnVYEyk2ofZ/FYQf5L2UWuLRtiQrRPuJ5QvAbWJV7MRkEKnJN522sR119TSLsa1j2FjJ9lqVWb"
-    "r94m2hGVdjtqNDvKbuqwap9rr0Iowykrjis7XIq3GBq8R957js1YorsVy7zd5bKWU847KWvJ2YqP"
-    "IhOJTR6UBpjbIXeuY/zxu7/RadkvEjB9VnR/E6aJcmYEvd2PGurz9csWFDzipDPqSb+z0j0mHPnH"
-    "ixe3k+eRMjnZvd7lS/iguS/PzlGk3ayzpymPW5GM46uVRdgqrY3U6LixqkvSKmG5QeU9Kg1cTn6W"
-    "4aG81UFOe7400xwVo5DSQDlJ+aAk77CO9IHhXF6Oi6Omrqij27RwZ0L25YYO7KWvrR0m796jfa7O"
-    "+DPtMz2SZt/6suP6lmj80rt/6yvu8e9XCqg7PSnlje5UpRCl2U3mj2O8aWhpxahWys2jV/f1jb3x"
-    "Um0g4EarHOhasDR/5ek9i2cw6JXPlSaQmIHZqPt6Gyj0PFEbNrTQavez61VSg15QHz0pUhFNWHHf"
-    "JrxVrkIN8DUf7rReYso4/GBSrYYMlxJrHAvM+OC8X8rIIPj0wQe1XBnqfqcKsOWT5Kl1bF6XC5Pl"
-    "p4hRWyH2wYkB8qT3FCyhKMMlsCiP71gJJXTvbit/Y8XO+jYFWrJdWKUKZruyNeBfNdSPqb2VQFah"
-    "SzvW8FRIykROb8W1RI1FTc3WB/f2xksrRLUeUqlTs8GM51SFucvjcHQFZYahOqB7vowngTnplltX"
-    "+GYYx5lTxAzZNO4Fv+xaI0OY7vPg1I1yHNTNl/ruyY5SidfyQn0/Jl1fOY67FSQfmusuLyO17ZF7"
-    "Lsa8kumRzKnYxLjM6BCv6seWiNGVwaB5LvDWT0TJXOKJsqGUHvW8JiksVFI8CjedJvGWbWd5lzl3"
-    "ION/LzHYka9DYJ+y8O/HK0kEQ5pkdFmb7r4NPi5f5sULOc7mAtFk3a2jnAECuzmJMbfARiLPjOZF"
-    "DoocTa0SdTLFekmbXZ7e/GpF0DDCU/VLR6reNGgQivyfSH5GC+apcWoErnyTnVrBMydM2EKO+xdu"
-    "Nqlc+O7RKj2sh15VVne7keEoOHTbbC4v/FBCyDuWuIStMZQMCJlz5Qi/o2potbfSTxKULRlYpvXa"
-    "O83bOUUSA8oimshssQ5/2XLcPSq+NBnVZb+YxbVY5BTnj6vFjpZYp7Wa+kpV1XDarmhpTcw7GVql"
-    "Tlz5tE7n4IyrcKrc0zjKGrpHl5YuDhjztcAqZobGToUO0OitOcyIUcVRFyfpqXVwMeYDyTmrRerp"
-    "1kP8tp2lK9lHGcm9JwOEOV+xCU/cBrg88Wig4S0NMZ22/wlwTOTZutu6LOtSN68Co98uJ56a6Tu1"
-    "0OktMxpWXCcGPTu8+reRt68e5frTk0MqVHE35G2A+hM62sS2IdStYm11EyYkfbucKKqaBmTi07dM"
-    "nCOrVTq9npjtq+f4Ot5smhTzFidB1+c49O3QH4pHeYlZakzuI7xJ/ZvVoNc/ctI/4QGK6zWbpXj1"
-    "OEgx9JVr9nSRT16DhQgo/uL888/QCrq3EBSZffJNACsuL0bvTKfx0XjvGORI2Z1G8yR9PVqCTdFd"
-    "4n718QL6mmSz0QDm6ZvgVKIvd0fFI9QsdPgTabjoZruMJ1F4b2dxijn1bqxFjYE/WxIh1bHmUp8f"
-    "2DYLkqyHIU1v5Yiyo+kcIWETx0e+M7zNqIIsaE5WT6dmqyn6AH2fVAsBycyk+wltEYrw14k8ALmz"
-    "A2Ropa4Y8d3HvJsMSuyqwAWMO5A2Nijdlz/8vUywFCMUO/McWA94lRSq+xNg8nGRH9sJL6iFobpZ"
-    "ObzTMmGaCWYNSsYR4mTHNMs8o2s9fQ6G1rEffwHrZPZIi3h1zPYB3ZXA+4Fb5UujEMPqAWGpO208"
-    "ea32yen1TTuU3q6WMyqsyFGGQzy9etNGffPeDnsCTuEXrnz8e1nO09M7/xfqxAP2"
+    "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"
+    "Prr1/wHu6jZl"
 )
 
 def _leggi_risorsa(nome: str) -> bytes:
-    """Legge interfaccia/sfondo con tentativi; mai eccezione all'avvio."""
+    """Legge interfaccia con tentativi; mai eccezione all'avvio."""
     percorso = cartella_risorse() / nome
     for tentativo in range(6):
         try:
@@ -1006,7 +949,7 @@ def _leggi_risorsa(nome: str) -> bytes:
             time.sleep(0.4)
     if nome == "interfaccia.html":
         return zlib.decompress(base64.b64decode(_INTERFACCIA_RISERVA_B64))
-    return b""  # sfondo assente: interfaccia su fondo scuro, app funzionante
+    return b""  # risorsa assente: app funzionante, interfaccia di riserva incorporata
 
 
 def in_exe() -> bool:
@@ -1052,7 +995,7 @@ def installa_pacchetto_aggiornamento(pacchetto: bytes, manifest: dict, base: Opt
     if not (base / "versions").is_dir(): raise RuntimeError("Prima installa S.R.E. con Installa-SRE.vbs.")
     destinazione=base / "versions" / info["versione"]
     temporanea=base / "versions" / (info["versione"] + ".tmp")
-    consentiti={"sara_agente.py","interfaccia.html","sfondo-sre.jpg","SRE.ico","README.md","Avvia-SRE.vbs","Crea-icona-SRE.vbs","Installa-SRE.vbs","Avvia-SRE.bat"}
+    consentiti={"sara_agente.py","squadra_locale.py","skill_index.json","graphify_index.json","interfaccia.html","sfondo-sre.jpg","SRE.ico","README.md","Avvia-SRE.vbs","Crea-icona-SRE.vbs","Installa-SRE.vbs","Avvia-SRE.bat"}
     with zipfile.ZipFile(io.BytesIO(pacchetto)) as archivio:
         nomi=[n for n in archivio.namelist() if not n.endswith("/")]
         # Accetta file alla radice o in una singola cartella contenitore.
@@ -1061,7 +1004,10 @@ def installa_pacchetto_aggiornamento(pacchetto: bytes, manifest: dict, base: Opt
             primo=nomi[0].split("/")[0]+"/"
             if all(n.startswith(primo) for n in nomi): prefisso=primo
         puliti=[n[len(prefisso):] for n in nomi]
-        if not {"sara_agente.py","interfaccia.html","sfondo-sre.jpg"}.issubset(set(puliti)):
+        richiesti={"sara_agente.py","interfaccia.html"}
+        if _versione_tuple(info["versione"]) >= (0, 9, 17):
+            richiesti |= {"squadra_locale.py","skill_index.json","graphify_index.json"}
+        if not richiesti.issubset(set(puliti)):
             raise ValueError("Pacchetto aggiornamento incompleto.")
         if any("/" in n or "\\" in n or n not in consentiti for n in puliti):
             raise ValueError("Pacchetto aggiornamento contiene file non consentiti.")
@@ -1894,7 +1840,7 @@ class ApplicazioneSRE:
                  trasporto_ponte=None, trasporto_ollama=None,
                  apri_dialogo=None, chiudi_dialogo=None) -> None:
         self.controllo = ControlloSicurezza()
-        self.blocco = threading.Lock()
+        self.blocco = threading.RLock()  # istantanea include dialogo integrato
         self.cartella_scelta: Optional[str] = None
         self.elementi: list[ElementoCartella] = []
         self.nota_elementi = ""
@@ -1908,13 +1854,16 @@ class ApplicazioneSRE:
         self._aiutante_in_corso = False
         self._aiutante_generazione = 0
         self._filo_aiutante: Optional[threading.Thread] = None
-        self._apri_dialogo = apri_dialogo or mostra_dialogo_aiutante
-        self._chiudi_dialogo = chiudi_dialogo or chiudi_dialogo_aiutante
+        self._apri_dialogo = apri_dialogo or (lambda: True)
+        self._chiudi_dialogo = chiudi_dialogo or (lambda: None)
         self._dialogo_seq = 0
         self._dialogo_chiuso_seq = 0
         self._dialogo_aiutante = {
             "seq": 0, "stato": "nessuno", "titolo": "", "prompt": "",
-            "risposta": "", "messaggio": "", "aggiornato_il": time.time(),
+            "risposta": "", "messaggio": "", "profilo": "veloce",
+            "modello": MODELLO_AIUTANTE_LOCALE, "skill": [],
+            "graphify": {}, "verifica": {},
+            "aggiornato_il": time.time(),
         }
         self._poll_attivo = False
         self._programmi_hash_pubblicato = None
@@ -2032,11 +1981,13 @@ class ApplicazioneSRE:
             if not self._mostra_dialogo_aiutante():
                 return {"seq": self._dialogo_seq, "stato": "nessuno",
                         "titolo": "", "prompt": "", "risposta": "",
-                        "messaggio": ""}
+                        "messaggio": "", "profilo": "veloce",
+                        "modello": MODELLO_AIUTANTE_LOCALE,
+                        "skill": [], "graphify": {}, "verifica": {}}
             return dict(self._dialogo_aiutante)
 
     def segna_dialogo_aiutante_chiusa(self, seq) -> dict:
-        """Marco ha chiuso la finestra: non riaprirla per questo compito."""
+        """Compatibilita: il dialogo integrato non ha una finestra da chiudere."""
         try:
             seq = int(seq)
         except (TypeError, ValueError):
@@ -2061,10 +2012,10 @@ class ApplicazioneSRE:
                 chiudi = True
             if mostra != precedente:
                 self.controllo.aggiungi_registro(
-                    "Finestra dialogo Aiutante locale accesa da Marco."
+                    "Dialogo Aiutante locale visibile nel CMD destro."
                     if mostra else
-                    "Finestra dialogo Aiutante locale spenta da Marco: "
-                    "i compiti restano nascosti.")
+                    "Dialogo Aiutante locale nascosto da Marco: "
+                    "i compiti restano privati.")
                 self._salva_registro()
         if chiudi:
             try:
@@ -2073,8 +2024,11 @@ class ApplicazioneSRE:
                 pass
         return self.istantanea()
 
-    def _avvia_dialogo_aiutante(self, titolo: str, prompt: str) -> int:
-        """Registra dialogo in memoria e apre finestra; mai bloccante."""
+    def _avvia_dialogo_aiutante(self, titolo: str, prompt: str,
+                                profilo: str = "veloce",
+                                modello: str = MODELLO_AIUTANTE_LOCALE,
+                                contesto: Optional[dict] = None) -> int:
+        """Registra dialogo integrato in memoria; nessuna finestra separata."""
         with self.blocco:
             self._dialogo_seq += 1
             seq = self._dialogo_seq
@@ -2082,18 +2036,17 @@ class ApplicazioneSRE:
             self._dialogo_aiutante = {
                 "seq": seq, "stato": "pensando", "titolo": titolo[:120],
                 "prompt": prompt if mostra else "", "risposta": "",
-                "messaggio": "", "aggiornato_il": time.time(),
+                "messaggio": "", "profilo": profilo, "modello": modello,
+                "skill": (contesto or {}).get("skill", []) if mostra else [],
+                "graphify": (contesto or {}).get("graphify", {}) if mostra else {},
+                "verifica": {}, "aggiornato_il": time.time(),
             }
-        if mostra and seq != self._dialogo_chiuso_seq:
-            try:
-                self._apri_dialogo()
-            except Exception:
-                pass  # finestra guasta non blocca il compito
         return seq
 
     def _aggiorna_dialogo_aiutante(self, seq: int, stato: str,
                                    risposta: str = "",
-                                   messaggio: str = "") -> None:
+                                   messaggio: str = "",
+                                   verifica: Optional[dict] = None) -> None:
         with self.blocco:
             if seq != self._dialogo_seq:
                 return
@@ -2102,7 +2055,48 @@ class ApplicazioneSRE:
                 stato=stato,
                 risposta=risposta if mostra else "",
                 messaggio=messaggio if mostra else "",
-                aggiornato_il=time.time())
+                verifica=verifica or {}, aggiornato_il=time.time())
+
+    def _modello_profondo_configurato(self) -> str:
+        nome = self.collegamento.get(CHIAVE_MODELLO_PROFONDO,
+                                     MODELLO_AIUTANTE_PROFONDO_DEFAULT)
+        return nome.strip() if nome_modello_ollama_valido(nome) else ""
+
+    def _modelli_aiutante_consentiti(self) -> set[str]:
+        modelli = {MODELLO_AIUTANTE_LOCALE}
+        profondo = self._modello_profondo_configurato()
+        if profondo:
+            modelli.add(profondo)
+        return modelli
+
+    def _risolvi_profilo_aiutante(self, profilo: str) -> str:
+        if profilo == "veloce":
+            return MODELLO_AIUTANTE_LOCALE
+        if profilo == "profondo":
+            modello = self._modello_profondo_configurato()
+            if not modello:
+                raise ValueError(
+                    "Modello profondo non configurato correttamente in "
+                    "Permessi: scrivi il nome Ollama esatto, poi riprova.")
+            return modello
+        raise ValueError("Profilo Aiutante locale non valido.")
+
+    def imposta_modello_profondo(self, nome: str) -> dict:
+        """Marco configura localmente il nome Ollama del profilo profondo."""
+        if not nome_modello_ollama_valido(nome):
+            raise ValueError(
+                "Nome modello profondo non valido: usa il nome Ollama "
+                "esatto, senza spazi o indirizzi.")
+        nome = nome.strip()
+        with self.blocco:
+            precedente = self._modello_profondo_configurato()
+            self.collegamento[CHIAVE_MODELLO_PROFONDO] = nome
+            self._salva_collegamento()
+            if nome != precedente:
+                self.controllo.aggiungi_registro(
+                    f"Modello profondo Aiutante locale impostato da Marco: {nome}.")
+                self._salva_registro()
+        return self.istantanea()
 
     def stato_aiutante_locale(self) -> dict:
         ultimo = self.collegamento.get("aiutante_locale_ultimo_compito")
@@ -2114,13 +2108,27 @@ class ApplicazioneSRE:
                 "titolo": str(ultimo.get("titolo", ""))[:120],
                 "quando": str(ultimo.get("quando", ""))[:30],
                 "messaggio": str(ultimo.get("messaggio", ""))[:300],
+                "profilo": str(ultimo.get("profilo", "veloce"))[:20],
+                "modello": str(ultimo.get("modello",
+                                          MODELLO_AIUTANTE_LOCALE))[:100],
             }
         return {
             "acceso": self._aiutante_acceso(),
             "mostra_dialogo": self._mostra_dialogo_aiutante(),
             "in_corso": self._aiutante_in_corso,
             "modello": MODELLO_AIUTANTE_LOCALE,
+            "profili": {
+                "veloce": {"modello": MODELLO_AIUTANTE_LOCALE,
+                           "descrizione": "Compiti semplici e veloci"},
+                "profondo": {
+                    "modello": self._modello_profondo_configurato()
+                    or MODELLO_AIUTANTE_PROFONDO_DEFAULT,
+                    "configurato": bool(self._modello_profondo_configurato()),
+                    "descrizione": "Ragionamento e testi piu impegnativi",
+                },
+            },
             "modelli_su": "Disco D",
+            "squadra_locale": stato_squadra_locale(),
             "percorso": "Sara → Telefono ponte → S.R.E. → Ollama locale",
             "ultimo_compito": ultimo,
         }
@@ -2153,12 +2161,16 @@ class ApplicazioneSRE:
         return self.istantanea()
 
     def _registra_ultimo_aiutante(self, stato: str, titolo: str,
-                                  messaggio: str = "") -> None:
+                                  messaggio: str = "",
+                                  profilo: str = "veloce",
+                                  modello: str = MODELLO_AIUTANTE_LOCALE) -> None:
         self.collegamento["aiutante_locale_ultimo_compito"] = {
             "stato": stato[:40],
             "titolo": titolo[:120],
             "quando": datetime.now().strftime("%d/%m/%Y %H:%M:%S"),
             "messaggio": messaggio[:300],
+            "profilo": profilo[:20],
+            "modello": modello[:100],
         }
         try:
             self._salva_collegamento()
@@ -2408,15 +2420,14 @@ class ApplicazioneSRE:
                 self._mini_sara_scadenza_gestita = True
             if not gia:
                 self.aggiorna_mini_sara(
-                    "Livello 3 scaduto, Marco: permessi revocati. Riapro S.R.E.",
+                    "Livello 3 scaduto, Marco: permessi revocati.",
                     "stop", visibile=False)
-                nascondi_mini_sara()
                 mostra_finestra_app()
         with self._blocco_mini_sara:
             mini = dict(self._mini_sara)
         compito = self.controllo.compito_in_attesa
         return {
-            "versione": VERSIONE, "visibile": mini["visibile"],
+            "versione": VERSIONE, "visibile": False,
             "messaggio": mini["messaggio"], "tipo": mini["tipo"],
             "attiva": bool(sessione), "livello": sessione["livello"] if sessione else 0,
             "secondi_restanti": max(0, sessione["scade_il"] - time.time()) if sessione else 0,
@@ -2468,16 +2479,12 @@ class ApplicazioneSRE:
                 f"Sessione controllo attivata da Marco: livello {livello}, {minuti} minuti, "
                 f"foto schermo per Sara {'autorizzate via Telefono ponte' if foto_schermo_sara else 'no'}. STOP revoca subito.")
             self._salva_registro()
-        if livello == 3:
-            # Idea di Marco: S.R.E. si riduce e Mini Sara vera resta
-            # sempre in primo piano col fumetto in tempo reale.
-            with self._blocco_mini_sara:
-                self._mini_sara_scadenza_gestita = False
-            self.aggiorna_mini_sara(
-                f"Livello 3 attivo per {minuti} minuti, Marco. Resto qui con te: "
-                "ti racconto tutto quello che faccio.", "", visibile=True)
-            mostra_mini_sara()
-            minimizza_finestra_app()
+        with self._blocco_mini_sara:
+            self._mini_sara_scadenza_gestita = False
+        self.aggiorna_mini_sara(
+            f"Livello {livello} attivo per {minuti} minuti, Marco. "
+            "Il CMD Controllo resta visibile e STOP revoca subito.",
+            "", visibile=False)
         return self.istantanea()
 
     def chiudi_sessione_controllo(self) -> dict:
@@ -2488,7 +2495,6 @@ class ApplicazioneSRE:
             self._salva_registro()
         self.aggiorna_mini_sara("Sessione chiusa, Marco: permessi revocati.",
                                 "stop", visibile=False)
-        nascondi_mini_sara()
         mostra_finestra_app()
         return self.istantanea()
 
@@ -2676,13 +2682,24 @@ class ApplicazioneSRE:
 
     def _esegui_aiutante_locale(self, compito: Compito, prompt: str,
                                 titolo: str, generazione: int,
-                                dialogo_seq: int = 0) -> None:
+                                dialogo_seq: int = 0,
+                                profilo: str = "veloce",
+                                modello: str = MODELLO_AIUTANTE_LOCALE,
+                                contesto: Optional[dict] = None) -> None:
         risultato = None
         errore = ""
         try:
-            grezzo = self.trasporto_ollama(prompt)
+            try:
+                grezzo = self.trasporto_ollama(
+                    prompt, modello, self._modelli_aiutante_consentiti())
+            except TypeError:
+                # Trasporti di prova/compatibilita con la vecchia firma:
+                # solo il profilo veloce puo usarli, mai un modello libero.
+                if profilo != "veloce" or modello != MODELLO_AIUTANTE_LOCALE:
+                    raise
+                grezzo = self.trasporto_ollama(prompt)
             if isinstance(grezzo, str):
-                grezzo = {"risposta": grezzo, "modello": MODELLO_AIUTANTE_LOCALE,
+                grezzo = {"risposta": grezzo, "modello": modello,
                           "troncata": False}
             if not isinstance(grezzo, dict) \
                     or not isinstance(grezzo.get("risposta"), str) \
@@ -2691,10 +2708,20 @@ class ApplicazioneSRE:
             risposta = grezzo["risposta"]
             troncata = bool(grezzo.get("troncata")) \
                 or len(risposta) > MAX_RISPOSTA_AIUTANTE_CARATTERI
+            risposta_finale = risposta[:MAX_RISPOSTA_AIUTANTE_CARATTERI]
             risultato = {
-                "risposta": risposta[:MAX_RISPOSTA_AIUTANTE_CARATTERI],
-                "modello": MODELLO_AIUTANTE_LOCALE,
+                "risposta": risposta_finale,
+                "profilo": profilo,
+                "modello": modello,
                 "troncata": troncata,
+                "skill": [voce.get("id", "") for voce in
+                          (contesto or {}).get("skill", [])],
+                "graphify": {
+                    "file": (contesto or {}).get("graphify", {}).get("file", []),
+                    "nodi": len((contesto or {}).get("graphify", {}).get("nodi", [])),
+                },
+                "verifica": verifica_risposta(
+                    risposta_finale, profilo, modello, troncata),
             }
         except Exception as exc:
             errore = str(exc)[:500] or "Aiutante locale non riuscito."
@@ -2715,16 +2742,18 @@ class ApplicazioneSRE:
                 else:
                     stato = "completato"
                     messaggio = "Aiutante locale completato."
-                self._registra_ultimo_aiutante(stato, titolo, messaggio)
+                self._registra_ultimo_aiutante(stato, titolo, messaggio,
+                                               profilo, modello)
                 self.controllo.aggiungi_registro(
-                    f"Aiutante locale {stato}: {titolo}"
+                    f"Aiutante locale {stato} ({profilo}/{modello}): {titolo}"
                     + (f" — {messaggio}" if stato != "completato" else ""))
                 self._salva_registro()
             self._aggiorna_dialogo_aiutante(
                 dialogo_seq, stato,
                 risposta=(risultato or {}).get("risposta", "")
                 if stato == "completato" else "",
-                messaggio="" if stato == "completato" else messaggio)
+                messaggio="" if stato == "completato" else messaggio,
+                verifica=(risultato or {}).get("verifica", {}))
             self.aggiorna_mini_sara(
                 "Aiutante locale finito, Marco." if stato == "completato"
                 else messaggio,
@@ -2791,6 +2820,13 @@ class ApplicazioneSRE:
                 "Prompt Aiutante locale vuoto o non valido.")
             return
         prompt = prompt.strip()
+        profilo = profilo_aiutante_locale(dati)
+        try:
+            modello = self._risolvi_profilo_aiutante(profilo)
+        except ValueError as errore:
+            self._rifiuta_aiutante_locale(
+                compito, titolo, "errore", str(errore))
+            return
         if len(prompt) > MAX_PROMPT_AIUTANTE_CARATTERI:
             self._rifiuta_aiutante_locale(
                 compito, titolo, "errore",
@@ -2812,18 +2848,24 @@ class ApplicazioneSRE:
                 stato = messaggio = ""
                 self._aiutante_in_corso = True
                 generazione = self._aiutante_generazione
-                self._registra_ultimo_aiutante("in corso", titolo, "")
+                self._registra_ultimo_aiutante("in corso", titolo, "",
+                                               profilo, modello)
                 self.controllo.aggiungi_registro(
-                    f"Aiutante locale avviato via Telefono ponte: {titolo}")
+                    f"Aiutante locale avviato via Telefono ponte "
+                    f"({profilo}/{modello}): {titolo}")
                 self._salva_registro()
         if stato:
             self._rifiuta_aiutante_locale(compito, titolo, stato, messaggio)
             return
-        dialogo_seq = self._avvia_dialogo_aiutante(titolo, prompt)
+        contesto = prepara_contesto(titolo, prompt,
+                                    MAX_PROMPT_AIUTANTE_CARATTERI)
+        dialogo_seq = self._avvia_dialogo_aiutante(
+            titolo, prompt, profilo, modello, contesto)
         self.aggiorna_mini_sara("Aiutante locale al lavoro, Marco.")
         self._filo_aiutante = threading.Thread(
             target=self._esegui_aiutante_locale,
-            args=(compito, prompt, titolo, generazione, dialogo_seq),
+            args=(compito, contesto["prompt"], titolo, generazione,
+                  dialogo_seq, profilo, modello, contesto),
             daemon=True, name="sre-aiutante-locale")
         self._filo_aiutante.start()
 
@@ -2986,33 +3028,15 @@ class ApplicazioneSRE:
         return visibile and mini_sara_attiva()
 
     def _avvisa_approvazione(self, compito) -> None:
-        """Avviso immediato + promemoria dopo 25 s se ancora in attesa.
-
-        0.9.9 (richiesta Marco): se Mini Sara e attiva resta SOLO lei in
-        primo piano col fumetto Approva/Rifiuta; la finestra principale
-        non viene aperta ne portata davanti, solo suono e lampeggio
-        discreto in taskbar. Clic su Sara la apre solo se Marco vuole.
-        Se Mini non e attiva (overlay guasto/chiuso), fallback sicuro:
-        finestra principale davanti come prima, Mini spostata a sinistra
-        per non coprire Approva/Rifiuta.
-        """
-        solo_mini = self._mini_sara_in_primo_piano()
-        if solo_mini:
-            self.aggiorna_mini_sara(
-                "Marco, serve la tua approvazione: approvi da qui, "
-                "resto solo io.", "approvazione")
-        else:
-            self.aggiorna_mini_sara(
-                "Marco, serve la tua approvazione: te la mostro davanti, "
-                "Mini Sara non la copre.", "approvazione")
-            sposta_mini_per_approvazione()
+        """Avviso immediato nella finestra principale e promemoria 25 s."""
+        self.aggiorna_mini_sara(
+            "Marco, serve la tua approvazione nel CMD Controllo: "
+            "premi Y per approvare o N per negare.", "approvazione")
         def avvisa():
             try:
-                # Rivaluta al momento dell'avviso: se Mini muore nel
-                # frattempo si torna al fallback finestra principale.
-                avvisa_approvazione_in_attesa(
-                    solo_mini=self._mini_sara_in_primo_piano())
-            except Exception: pass
+                avvisa_approvazione_in_attesa(solo_mini=False)
+            except Exception:
+                pass
         threading.Timer(0.1, avvisa).start()
         def promemoria():
             with self.blocco:
@@ -3158,9 +3182,14 @@ class ApplicazioneSRE:
                 "collegamento": self.stato_collegamento(),
                 "ponte": self.stato_ponte(),
                 "aiutante_locale": self.stato_aiutante_locale(),
+                "dialogo_aiutante": self.stato_dialogo_aiutante(),
+                "stato_controllo": {
+                    "messaggio": self._mini_sara["messaggio"],
+                    "tipo": self._mini_sara["tipo"],
+                },
                 "screenshot": dict(self.screenshot_meta) if self.screenshot_png else None,
                 "controllo": self.stato_sessione_controllo(),
-                "mini_sara": {"visibile": self._mini_sara["visibile"],
+                "mini_sara": {"visibile": False,
                               "messaggio": self._mini_sara["messaggio"],
                               "tipo": self._mini_sara["tipo"]},
                 "tasto_globale": self.stato_tasto_globale(),
@@ -3446,8 +3475,7 @@ class ApplicazioneSRE:
                 raise RuntimeError("Compito Sara scaduto: chiedile di riproporlo.")
             risultato = self.controllo.approva()
             self.controllo.aggiungi_registro(risultato)
-            self.aggiorna_mini_sara("Grazie Marco, approvato: vado avanti.")
-            ripristina_posizione_mini_sara()
+            self.aggiorna_mini_sara("Grazie Marco, approvato con Y: vado avanti.")
             piano_controllo = bool(compito and compito.titolo.startswith("Sara chiede:") and self._controllo_in_corso)
             if compito and not piano_controllo and not (compito.id_remoto and self.screenshot_task_remoto == compito.id_remoto):
                 dati = compito.risultato_dati() if compito.risultato_dati else None
@@ -3462,8 +3490,7 @@ class ApplicazioneSRE:
             if compito:
                 self._invia_risultato_remoto(compito, "rifiutato", None, "Marco ha rifiutato localmente.")
             self._salva_registro()
-        self.aggiorna_mini_sara("Va bene Marco, non lo faccio.")
-        ripristina_posizione_mini_sara()
+        self.aggiorna_mini_sara("Va bene Marco, negato con N: non lo faccio.")
         return self.istantanea()
 
     def stop(self) -> dict:
@@ -3491,7 +3518,6 @@ class ApplicazioneSRE:
                 messaggio="STOP premuto da Marco: risultato non consegnato.")
         self.aggiorna_mini_sara("STOP, Marco: tutto fermo e permessi revocati.",
                                 "stop", visibile=False)
-        nascondi_mini_sara()
         mostra_finestra_app()
         return self.istantanea()
 
@@ -3499,13 +3525,12 @@ class ApplicazioneSRE:
         with self.blocco:
             self.controllo.riattiva()
             self._salva_registro()
-        self.aggiorna_mini_sara("Riattivata, Marco. Attiva Livello 3 quando vuoi vedermi qui.")
+        self.aggiorna_mini_sara("Riattivata, Marco. Attiva Livello 3 quando vuoi.")
         return self.istantanea()
 
 
 def crea_server(app: ApplicazioneSRE, token: str, coda_scelta_cartella: "queue.Queue"):
     pagina = _leggi_risorsa("interfaccia.html")
-    sfondo = _leggi_risorsa("sfondo-sre.jpg")
 
     class Gestore(BaseHTTPRequestHandler):
         server_version = "SRE/0.6"
@@ -3548,14 +3573,9 @@ def crea_server(app: ApplicazioneSRE, token: str, coda_scelta_cartella: "queue.Q
                 return
             if percorso.path in ("/", "/index.html"):
                 self._invia(200, pagina, "text/html; charset=utf-8")
-            elif percorso.path == "/sfondo-sre.jpg":
-                self._invia(200, sfondo, "image/jpeg")
-            elif percorso.path == "/mini-sara":
-                self._invia(200, PAGINA_MINI_SARA.encode("utf-8"),
-                            "text/html; charset=utf-8")
-            elif percorso.path == "/mini-sara-avatar.webp":
-                self._invia(200, base64.b64decode(AVATAR_MINI_SARA_BASE64),
-                            "image/webp")
+            elif percorso.path in ("/sfondo-sre.jpg", "/mini-sara",
+                                   "/mini-sara-avatar.webp"):
+                self._invia_json(410, {"errore": "Mini Sara rimossa in S.R.E. 0.9.17."})
             elif percorso.path == "/api/mini-sara":
                 self._invia_json(200, app.stato_mini_sara())
             elif percorso.path == "/api/dialogo-aiutante":
@@ -3633,7 +3653,6 @@ def crea_server(app: ApplicazioneSRE, token: str, coda_scelta_cartella: "queue.Q
                     risultato = app.istantanea()
                     risultato["finestra_mostrata"] = mostra_finestra_app()
                 elif percorso.path == "/api/mini-sara-sposta":
-                    sposta_mini_sara(int(dati.get("dx", 0)), int(dati.get("dy", 0)))
                     risultato = app.stato_mini_sara()
                 elif percorso.path == "/api/chiudi-istanza":
                     risultato = app.istantanea()
@@ -3665,6 +3684,10 @@ def crea_server(app: ApplicazioneSRE, token: str, coda_scelta_cartella: "queue.Q
                     if not isinstance(dati.get("acceso"), bool):
                         raise ValueError("Interruttore Aiutante locale non valido.")
                     risultato = app.imposta_aiutante_locale(dati["acceso"])
+                elif percorso.path == "/api/imposta-modello-profondo":
+                    if not isinstance(dati.get("modello"), str):
+                        raise ValueError("Nome modello profondo non valido.")
+                    risultato = app.imposta_modello_profondo(dati["modello"])
                 elif percorso.path == "/api/imposta-dialogo-aiutante":
                     if not isinstance(dati.get("mostra"), bool):
                         raise ValueError("Interruttore finestra dialogo non valido.")
@@ -3825,166 +3848,44 @@ def minimizza_finestra_app() -> None:
                          daemon=True).start()
 
 def mini_sara_attiva() -> bool:
-    """True solo se il processo overlay Mini Sara e vivo."""
-    with BLOCCO_PROCESSO_MINI_SARA:
-        processo = PROCESSO_MINI_SARA
-    try:
-        return processo is not None and processo.poll() is None
-    except Exception:
-        return False
+    """Compatibilita 0.9.17: Mini Sara non viene piu avviata."""
+    return False
 
 def mostra_mini_sara() -> None:
-    """Avvia Mini Sara in processo separato; ritorna subito, sempre.
-
-    Fallback 0.9.6: se l'overlay non parte, S.R.E. continua senza
-    Mini e non riprova in loop (cooldown 60 secondi).
-    """
-    global PROCESSO_MINI_SARA
-    with BLOCCO_PROCESSO_MINI_SARA:
-        processo = PROCESSO_MINI_SARA
-        if processo is not None and processo.poll() is None:
-            return
-        if time.time() < MINI_SARA_RIPROVA_DOPO[0]:
-            return
-        indirizzo = INDIRIZZO_MINI_SARA[0]
-        if not indirizzo:
-            return
-        if in_exe():
-            comando = [sys.executable, "--mini-sara-overlay", indirizzo]
-        else:
-            comando = [sys.executable, str(Path(__file__).resolve()),
-                       "--mini-sara-overlay", indirizzo]
-        opzioni = dict(stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                       stderr=subprocess.DEVNULL, close_fds=True)
-        if sys.platform == "win32":
-            opzioni["creationflags"] = getattr(subprocess, "CREATE_NO_WINDOW", 0)
-        try:
-            PROCESSO_MINI_SARA = subprocess.Popen(comando, **opzioni)
-        except Exception:
-            PROCESSO_MINI_SARA = None
-            MINI_SARA_RIPROVA_DOPO[0] = time.time() + 60
+    """Compatibilita 0.9.17: nessuna overlay da avviare."""
+    return None
 
 def nascondi_mini_sara() -> None:
-    """Termina l'overlay senza aspettarlo nel thread chiamante."""
-    global PROCESSO_MINI_SARA
-    with BLOCCO_PROCESSO_MINI_SARA:
-        processo, PROCESSO_MINI_SARA = PROCESSO_MINI_SARA, None
-    if processo is None:
-        return
-    def _termina() -> None:
-        try:
-            if processo.poll() is None:
-                processo.terminate()
-                try:
-                    processo.wait(timeout=2)
-                except Exception:
-                    processo.kill()
-        except Exception:
-            pass
-    threading.Thread(target=_termina, daemon=True,
-                     name="mini-sara-chiudi").start()
+    """Compatibilita 0.9.17: nessuna overlay da chiudere."""
+    return None
 
 def dialogo_aiutante_attiva() -> bool:
-    with BLOCCO_PROCESSO_DIALOGO_AIUTANTE:
-        processo = PROCESSO_DIALOGO_AIUTANTE
-    try:
-        return processo is not None and processo.poll() is None
-    except Exception:
-        return False
+    """Compatibilita 0.9.17: dialogo integrato nel CMD destro."""
+    return False
 
 def mostra_dialogo_aiutante() -> bool:
-    """Apre/riusa finestra dialogo separata; ritorna subito, sempre."""
-    global PROCESSO_DIALOGO_AIUTANTE
-    with BLOCCO_PROCESSO_DIALOGO_AIUTANTE:
-        processo = PROCESSO_DIALOGO_AIUTANTE
-        if processo is not None and processo.poll() is None:
-            return True
-        indirizzo = INDIRIZZO_DIALOGO_AIUTANTE[0]
-        if not indirizzo:
-            return False
-        if in_exe():
-            comando = [sys.executable, "--dialogo-aiutante", indirizzo]
-        else:
-            comando = [sys.executable, str(Path(__file__).resolve()),
-                       "--dialogo-aiutante", indirizzo]
-        opzioni = dict(stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                       stderr=subprocess.DEVNULL, close_fds=True)
-        if sys.platform == "win32":
-            opzioni["creationflags"] = getattr(subprocess, "CREATE_NO_WINDOW", 0)
-        try:
-            PROCESSO_DIALOGO_AIUTANTE = subprocess.Popen(comando, **opzioni)
-            return True
-        except Exception:
-            PROCESSO_DIALOGO_AIUTANTE = None
-            return False
+    """Compatibilita 0.9.17: nessuna finestra dialogo separata."""
+    return True
 
 def chiudi_dialogo_aiutante() -> None:
-    """Termina finestra dialogo senza aspettarla nel thread chiamante."""
-    global PROCESSO_DIALOGO_AIUTANTE
-    with BLOCCO_PROCESSO_DIALOGO_AIUTANTE:
-        processo, PROCESSO_DIALOGO_AIUTANTE = PROCESSO_DIALOGO_AIUTANTE, None
-    if processo is None:
-        return
-    def _termina() -> None:
-        try:
-            if processo.poll() is None:
-                processo.terminate()
-                try:
-                    processo.wait(timeout=2)
-                except Exception:
-                    processo.kill()
-        except Exception:
-            pass
-    threading.Thread(target=_termina, daemon=True,
-                     name="dialogo-aiutante-chiudi").start()
+    """Compatibilita 0.9.17: nessuna finestra dialogo da chiudere."""
+    return None
 
 def sposta_mini_sara(dx: int, dy: int) -> None:
-    """Delta trascinamento: aggiorna solo la richiesta di posizione.
-
-    L'overlay la applica da solo al prossimo poll (coalescing); nessun
-    thread azioni aspetta mai la finestra Mini.
-    """
-    dx = max(-500, min(500, int(dx))); dy = max(-500, min(500, int(dy)))
-    if POSIZIONE_MINI_SARA[0] is None:
-        POSIZIONE_MINI_SARA[0] = max(0, (LARGHEZZA_SCHERMO[0] or 1920) - 348)
-        POSIZIONE_MINI_SARA[1] = 462
-    _vai_mini_sara(POSIZIONE_MINI_SARA[0] + dx, POSIZIONE_MINI_SARA[1] + dy)
-
-def _vai_mini_sara(x: int, y: int) -> None:
-    POSIZIONE_MINI_SARA[0], POSIZIONE_MINI_SARA[1] = int(x), int(y)
-    RICHIESTA_POSIZIONE_MINI_SARA.update(
-        x=int(x), y=int(y), seq=RICHIESTA_POSIZIONE_MINI_SARA["seq"] + 1)
+    return None
 
 def sposta_mini_per_approvazione() -> None:
-    """Mini Sara non copre mai Approva/Rifiuta: si sposta a sinistra."""
-    if POSIZIONE_MINI_SARA[0] is None:
-        return
-    larghezza = LARGHEZZA_SCHERMO[0] or 1920
-    if POSIZIONE_MINI_SARA[0] > larghezza // 2:
-        POSIZIONE_MINI_PRIMA_APPROVAZIONE[0] = POSIZIONE_MINI_SARA[0]
-        POSIZIONE_MINI_PRIMA_APPROVAZIONE[1] = POSIZIONE_MINI_SARA[1]
-        _vai_mini_sara(16, POSIZIONE_MINI_SARA[1])
+    return None
 
 def ripristina_posizione_mini_sara() -> None:
-    if POSIZIONE_MINI_PRIMA_APPROVAZIONE[0] is None:
-        return
-    x, y = POSIZIONE_MINI_PRIMA_APPROVAZIONE
-    POSIZIONE_MINI_PRIMA_APPROVAZIONE[0] = None
-    POSIZIONE_MINI_PRIMA_APPROVAZIONE[1] = None
-    _vai_mini_sara(x, y)
+    return None
 
 def avvisa_approvazione_in_attesa(solo_mini: bool = False) -> bool:
-    """Avviso approvazione; con solo_mini la finestra NON si apre.
+    """Avviso approvazione nella finestra principale Windows 98.
 
-    Marco puo stare guardando altro: senza avviso non capisce che S.R.E.
-    aspetta la sua approvazione (0.9.1). Niente toast WinRT: da app non
-    impacchettata richiede registrazione AppUserModelID e spesso non
-    compare; suono, primo piano e FlashWindowEx sono nativi e affidabili.
-    0.9.2: dopo il primo piano forza il ridisegno WebView2, cosi la
-    schermata Approva si vede subito senza minimizza/riapri.
-    0.9.9: solo_mini=True (Mini Sara attiva col fumetto Approva/Rifiuta)
-    = solo suono + lampeggio discreto in taskbar, MAI ShowWindow/
-    BringWindowToTop/SetForegroundWindow sulla finestra principale.
+    Suono, primo piano, ridisegno WebView2 e FlashWindowEx rendono
+    visibile la richiesta Y/N nel CMD Controllo. Il parametro solo_mini
+    resta solo per compatibilita e viene ignorato in 0.9.17.
     """
     if sys.platform != "win32":
         return False
@@ -4002,15 +3903,10 @@ def avvisa_approvazione_in_attesa(solo_mini: bool = False) -> bool:
         hwnd = user32.FindWindowW(None, f"{NOME_APP} v{VERSIONE}")
         if not hwnd:
             return False
-        if not solo_mini:
-            # SW_RESTORE se ridotta a icona, SW_SHOW altrimenti (non
-            # stravolge una finestra massimizzata). Con Mini attiva
-            # (solo_mini) la finestra resta com'e: decide Marco col
-            # clic su Sara se aprirla.
-            user32.ShowWindowAsync(hwnd, 9 if user32.IsIconic(hwnd) else 5)
-            user32.BringWindowToTop(hwnd)
-            user32.SetForegroundWindow(hwnd)
-            _forza_ridisegno_finestra(hwnd)
+        user32.ShowWindowAsync(hwnd, 9 if user32.IsIconic(hwnd) else 5)
+        user32.BringWindowToTop(hwnd)
+        user32.SetForegroundWindow(hwnd)
+        _forza_ridisegno_finestra(hwnd)
         class FLASHWINFO(ctypes.Structure):
             _fields_ = [("cbSize", wintypes.UINT), ("hwnd", wintypes.HWND),
                         ("dwFlags", wintypes.DWORD), ("uCount", wintypes.UINT),
@@ -4382,10 +4278,9 @@ def apri_finestra_propria(indirizzo: str) -> bool:
             FINESTRA_APP = webview.create_window(
                 f"{NOME_APP} v{VERSIONE}", indirizzo,
                 width=1280, height=800, min_size=(900, 560),
-                background_color="#1a0f08",
+                background_color="#008080",
             )
-            # Mini Sara: NESSUNA seconda finestra WebView2 qui.
-            # L'overlay parte solo col Livello 3, in processo separato.
+            # Una sola finestra WebView2: due CMD integrati.
             try:
                 schermo = webview.screens[0]
                 larghezza_schermo, altezza_schermo = int(schermo.width), int(schermo.height)
@@ -4394,9 +4289,6 @@ def apri_finestra_propria(indirizzo: str) -> bool:
             LARGHEZZA_SCHERMO[0] = larghezza_schermo
             POSIZIONE_MINI_SARA[0] = max(0, larghezza_schermo - 330 - 18)
             POSIZIONE_MINI_SARA[1] = max(0, altezza_schermo - 560 - 58)
-            INDIRIZZO_MINI_SARA[0] = indirizzo.replace("/?", "/api/mini-sara?", 1)
-            INDIRIZZO_DIALOGO_AIUTANTE[0] = indirizzo.replace(
-                "/?", "/api/dialogo-aiutante?", 1)
             icona = cartella_risorse() / "SRE.ico"
             profilo.mkdir(parents=True, exist_ok=True)
             inizio = time.time()
@@ -4423,27 +4315,18 @@ def apri_finestra_propria(indirizzo: str) -> bool:
     return False
 
 def main() -> int:
-    if "--dialogo-aiutante" in sys.argv:
-        indice = sys.argv.index("--dialogo-aiutante")
-        if indice + 1 >= len(sys.argv):
-            return 2
-        return esegui_dialogo_aiutante(sys.argv[indice + 1])
-    if "--mini-sara-overlay" in sys.argv:
-        # Processo separato Mini Sara (0.9.6): mai istanza singola/server.
-        indice = sys.argv.index("--mini-sara-overlay")
-        if indice + 1 >= len(sys.argv):
-            return 2
-        return esegui_overlay_mini_sara(sys.argv[indice + 1])
+    if "--dialogo-aiutante" in sys.argv or "--mini-sara-overlay" in sys.argv:
+        print("Mini Sara e finestra dialogo separata rimosse in S.R.E. 0.9.17.")
+        return 2
     if "--prova-avvio" in sys.argv:
         pagina = _leggi_risorsa("interfaccia.html")
-        if b"Sara Radiance Entity" not in pagina:
-            return 2
-        if TITOLO_FINESTRA_DIALOGO != "Aiutante locale — dialogo Sara":
-            return 4
-        if "Mini Sara" not in PAGINA_MINI_SARA or len(AVATAR_MINI_SARA_BASE64) < 10000:
+        for atteso in (b"Sara Radiance Entity", b"Windows 98",
+                       b"CMD Controllo", b"Sara \xe2\x86\x94 IA locali",
+                       b"btnApprovaY", b"btnRifiutaN", b"btnStop"):
+            if atteso not in pagina:
+                return 2
+        if stato_squadra_locale()["skill_totali"] != 37:
             return 3
-        base64.b64decode(AVATAR_MINI_SARA_BASE64, validate=True)
-        base64.b64decode(AVATAR_MINI_SARA_PNG_BASE64, validate=True)
         print(f"S.R.E. {VERSIONE} prova avvio riuscita.")
         return 0
     if applica_aggiornamento_pendente_exe():
@@ -4530,9 +4413,6 @@ def main() -> int:
     server = crea_server(app, token, coda)
     porta = server.server_address[1]
     indirizzo = f"http://{HOST_LOCALE}:{porta}/?token={token}"
-    INDIRIZZO_MINI_SARA[0] = indirizzo.replace("/?", "/api/mini-sara?", 1)
-    INDIRIZZO_DIALOGO_AIUTANTE[0] = indirizzo.replace(
-        "/?", "/api/dialogo-aiutante?", 1)
     filo = threading.Thread(target=server.serve_forever, daemon=True)
     filo.start()
     try:

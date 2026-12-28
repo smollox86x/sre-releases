@@ -1,1502 +1,496 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="it">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>S.R.E. — Sara Radiance Entity</title>
 <style>
-*{box-sizing:border-box}
-:root{--ambra:#ffb84d;--oro:#ffd98a;--crema:#fff6e8;--sabbia:#cfe3ee;--ciano:#57e6ff;--verde:#4dff88;--rosso:#e0342b;
---vetro:linear-gradient(155deg,rgba(16,34,52,.82),rgba(4,10,20,.78));--bordo:rgba(87,230,255,.42)}
-html,body{margin:0;height:100%;background:#02040a;color:var(--crema);font-family:"Segoe UI",system-ui,sans-serif;overflow:hidden}
-.palco{position:relative;width:100vw;height:100vh;container-type:inline-size;overflow:hidden;background:
- radial-gradient(ellipse 55% 50% at 44% 38%,rgba(255,150,40,.24),transparent 62%),
- radial-gradient(ellipse 90% 80% at 50% 115%,rgba(20,90,140,.30),transparent 60%),
- linear-gradient(180deg,#060a14,#02040a 72%)}
-.palco::after{content:"";position:absolute;inset:0;z-index:6;pointer-events:none;opacity:.16;
- background:repeating-linear-gradient(0deg,rgba(160,235,255,.16) 0 1px,transparent 1px 4px);mix-blend-mode:screen}
-#scenaFilm{position:absolute;inset:0;width:100%;height:100%;z-index:1}
-.scansione{position:absolute;left:0;right:0;height:13%;z-index:3;pointer-events:none;
- background:linear-gradient(180deg,transparent,rgba(87,230,255,.10),rgba(87,230,255,.24),transparent);animation:scansioneScorre 6s linear infinite}
-@keyframes scansioneScorre{0%{top:-15%}100%{top:104%}}
-button{font:inherit;font-weight:700;cursor:pointer;color:var(--crema);line-height:1.25;
- background:linear-gradient(180deg,rgba(28,52,80,.92),rgba(10,20,36,.94));border:1px solid var(--bordo);
- clip-path:polygon(10px 0,100% 0,100% calc(100% - 10px),calc(100% - 10px) 100%,0 100%,0 10px);
- padding:.55cqw .8cqw;transition:transform .18s,filter .18s,box-shadow .18s}
-button:hover:not(:disabled){filter:brightness(1.3);transform:translateY(-2px) scale(1.02);
- box-shadow:0 0 1.8cqw rgba(87,230,255,.55),0 0 2.6cqw rgba(255,160,50,.35)}
-button:active:not(:disabled){transform:translateY(0) scale(.98)}
-button:focus-visible{outline:3px solid var(--oro);outline-offset:2px}
-button:disabled{opacity:.42;cursor:not-allowed}
-.pannello{position:absolute;z-index:15;background:var(--vetro);border:1px solid var(--bordo);
- clip-path:polygon(18px 0,100% 0,100% calc(100% - 18px),calc(100% - 18px) 100%,0 100%,0 18px);
- padding:1cqw 1.1cqw;overflow:auto;backdrop-filter:blur(9px) saturate(1.3);
- box-shadow:0 0 2.4cqw rgba(30,150,220,.22),inset 0 1px 0 rgba(160,235,255,.30),inset 0 0 3cqw rgba(30,110,170,.14);
- transition:transform .25s,box-shadow .25s,border-color .25s}
-.pannello:hover{border-color:rgba(255,205,120,.9);
- box-shadow:0 0 3.4cqw rgba(255,160,50,.45),0 0 2.4cqw rgba(87,230,255,.35),inset 0 0 3cqw rgba(255,150,40,.12)}
-.pannello h2{margin:0 0 .55cqw;font-size:clamp(11px,.78cqw,15px);letter-spacing:.22em;text-transform:uppercase;color:var(--oro);text-shadow:0 0 12px rgba(255,170,60,.8)}
-.testo{color:var(--sabbia);line-height:1.45;font-size:clamp(11px,.82cqw,16px)}
-.azioni{display:flex;flex-wrap:wrap;gap:.55cqw;margin-top:.7cqw}
-.azioni button{flex:1 1 42%;font-size:clamp(11px,.82cqw,16px)}
-.approva{background:linear-gradient(135deg,#7dffb0,#22c55e);color:#06280f;border-color:#9dffc0;box-shadow:0 0 2cqw rgba(80,255,150,.55)}
-.rifiuta{background:linear-gradient(180deg,rgba(90,20,30,.92),rgba(50,8,18,.94));color:#ffd9d2;border-color:rgba(255,110,110,.6)}
-.banner-aggiornamento,.avviso{position:absolute;left:50%;top:9%;transform:translateX(-50%);z-index:41;display:none;max-width:54%;
- border:1px solid #8fe3a0;background:rgba(10,40,24,.95);padding:.7cqw 1cqw;line-height:1.4;
- font-size:clamp(11px,.85cqw,16px);box-shadow:0 0 3cqw rgba(87,230,255,.4);align-items:center;gap:.8cqw;
- clip-path:polygon(14px 0,100% 0,100% calc(100% - 14px),calc(100% - 14px) 100%,0 100%,0 14px)}
-.banner-aggiornamento.errore,.avviso{border-color:#ff8a7a;background:rgba(90,24,18,.95)}
-.barra-aggiornamento{height:.9cqw;min-height:10px;border:1px solid var(--bordo);overflow:hidden;background:rgba(4,10,20,.85)}
-.barra-aggiornamento>div{height:100%;width:0%;background:linear-gradient(90deg,#ffb84d,#57e6ff);transition:width .4s}
-.fasi-aggiornamento{display:flex;flex-wrap:wrap;gap:.4cqw;font-size:clamp(10px,.75cqw,14px)}
-.fasi-aggiornamento span{border:1px solid var(--bordo);padding:.15cqw .6cqw;opacity:.55}
-.fasi-aggiornamento span.fatta{opacity:1;border-color:#8fe3a0;color:#c9f5d2}
-.fasi-aggiornamento span.attiva{opacity:1;border-color:#ffb84d;color:#ffd98a;font-weight:700}
-/* Barra superiore HUD */
-.barra-alta{position:absolute;left:0;right:0;top:0;height:7.2%;z-index:20;display:flex;align-items:center;gap:1.4cqw;
- padding:0 1.2cqw;background:linear-gradient(180deg,rgba(10,22,38,.92),rgba(4,10,20,.72));
- border-bottom:1px solid rgba(87,230,255,.35);backdrop-filter:blur(10px)}
-.marchio-alto{display:flex;align-items:center;gap:.8cqw;min-width:19%}
-.sole-logo{width:2.6cqw;height:2.6cqw;min-width:34px;min-height:34px;border-radius:50%;
- background:radial-gradient(circle at 42% 38%,#fff6dc,#ffc46a 45%,#ff8a1e 78%,rgba(255,120,0,.15));
- box-shadow:0 0 2.2cqw rgba(255,160,50,.9);animation:solePulsa 2.6s ease-in-out infinite}
-@keyframes solePulsa{50%{transform:scale(1.09);box-shadow:0 0 3.4cqw rgba(255,170,60,1)}}
-.marchio-alto b{font-size:clamp(18px,1.7cqw,34px);letter-spacing:.28em;color:#ffe9c4;text-shadow:0 0 18px rgba(255,170,60,.9);line-height:1}
-.marchio-alto small{display:block;font-size:clamp(8px,.62cqw,12px);letter-spacing:.34em;color:var(--ciano);margin-top:.25cqw}
-.stato-alto{flex:1;text-align:center;font-size:clamp(10px,.82cqw,16px);letter-spacing:.24em;color:#d8f4ff;text-transform:uppercase}
-.stato-alto b{color:var(--oro)} .stato-alto .ciano{color:var(--ciano)}
-#orologio{font-size:clamp(14px,1.25cqw,24px);font-weight:800;letter-spacing:.12em;color:#fff;text-shadow:0 0 14px rgba(87,230,255,.8)}
-.barra-stato{display:flex;align-items:center;gap:.6cqw;border:1px solid rgba(90,255,160,.55);background:rgba(6,40,24,.72);
- padding:.45cqw .8cqw;font-size:clamp(10px,.76cqw,15px);font-weight:700;white-space:nowrap;
- clip-path:polygon(10px 0,100% 0,100% calc(100% - 10px),calc(100% - 10px) 100%,0 100%,0 10px)}
-.barra-stato .punto{color:var(--verde);text-shadow:0 0 12px var(--verde);animation:pulsaPunto 1.6s infinite}
-.barra-stato.fermata .punto{color:var(--rosso)} .barra-stato small{color:var(--sabbia);font-weight:500}
-@keyframes pulsaPunto{50%{opacity:.35}}
-/* Sidebar MODULI */
-.moduli{transform:perspective(1000px) rotateY(calc(var(--mx,0)*3deg)) rotateX(calc(var(--my,0)*-2deg));position:absolute;left:.6%;top:8.4%;width:18.2%;bottom:13%;z-index:16;padding:1cqw .8cqw;
- background:var(--vetro);border:1px solid var(--bordo);backdrop-filter:blur(9px);
- clip-path:polygon(20px 0,100% 0,100% calc(100% - 20px),calc(100% - 20px) 100%,0 100%,0 20px);
- display:flex;flex-direction:column;gap:.55cqw;box-shadow:0 0 2.6cqw rgba(30,150,220,.25),inset 0 0 3cqw rgba(30,110,170,.12);
- transition:transform .25s,box-shadow .25s}
-.moduli:hover{box-shadow:0 0 3.6cqw rgba(255,160,50,.4),0 0 2.4cqw rgba(87,230,255,.35)}
-.moduli h2{margin:.1cqw .3cqw .5cqw;font-size:clamp(10px,.72cqw,14px);letter-spacing:.42em;color:var(--ciano)}
-.modulo{display:flex;align-items:center;gap:.8cqw;text-align:left;padding:.85cqw .9cqw;font-size:clamp(12px,1cqw,19px);
- background:linear-gradient(90deg,rgba(20,44,70,.72),rgba(8,18,32,.55));border:1px solid rgba(87,230,255,.28)}
-.modulo .num{font-size:clamp(9px,.68cqw,13px);color:var(--ciano);letter-spacing:.1em}
-.modulo .icona{font-size:1.15em;color:#ffe2ae;text-shadow:0 0 12px rgba(255,180,80,.9)}
-.modulo:hover{transform:translateX(.45cqw) scale(1.025);border-color:rgba(255,205,120,.95)}
-.modulo.attiva{background:linear-gradient(90deg,#ffd98a,#ff9d2e);color:#2a1503;border-color:#ffe9c4;
- box-shadow:0 0 2.6cqw rgba(255,160,50,.85)}
-.modulo.attiva .num,.modulo.attiva .icona{color:#5a2c05;text-shadow:none}
-.badge{margin-left:auto;background:#ff2e2e;color:#fff;border-radius:50%;min-width:1.5cqw;height:1.5cqw;
- display:none;align-items:center;justify-content:center;font-size:clamp(10px,.75cqw,14px);box-shadow:0 0 1.4cqw rgba(255,40,40,.9);animation:pulsaPunto 1.2s infinite}
-.badge.visibile{display:flex}
-.box-sara{margin-top:auto;border:1px solid rgba(255,184,77,.45);background:rgba(30,18,6,.55);padding:.85cqw;
- clip-path:polygon(12px 0,100% 0,100% calc(100% - 12px),calc(100% - 12px) 100%,0 100%,0 12px)}
-.box-sara b{color:var(--oro);letter-spacing:.06em}.box-sara p{margin:.45cqw 0 0;color:var(--sabbia);line-height:1.45;font-size:clamp(10px,.78cqw,15px)}
-/* Centro: etichette olografiche, frase, onda, pulsanti */
-.etichetta{position:absolute;z-index:12;transform:translate(-50%,-50%);white-space:nowrap;
- font-size:clamp(9px,.72cqw,14px);letter-spacing:.22em;color:#ffe2ae;background:rgba(4,12,24,.72);
- border:1px solid rgba(87,230,255,.4);padding:.32cqw .65cqw;box-shadow:0 0 1.4cqw rgba(87,230,255,.3);
- animation:etichettaGalleggia 4.4s ease-in-out infinite}
-.etichetta .punto{color:var(--ciano);text-shadow:0 0 10px var(--ciano)}
-.etichetta.voce-eti{left:31%;top:17.5%}.etichetta.ponte-eti{left:57.5%;top:25%}
-.etichetta.pc-eti{left:32.5%;top:47.5%}.etichetta.permessi-eti{left:56%;top:50.5%;animation-delay:-2s}
-@keyframes etichettaGalleggia{0%,100%{translate:0 0}50%{translate:0 -.55cqw}}
-.centro-basso{transform:translate(calc(var(--mx,0)*.6cqw),calc(var(--my,0)*.5cqw));position:absolute;left:19.5%;right:28.5%;top:56%;bottom:12.5%;z-index:14;
- display:flex;flex-direction:column;align-items:center;justify-content:flex-start;text-align:center;pointer-events:none}
-.frase-grande{font-size:clamp(26px,3.1cqw,58px);font-weight:850;line-height:1.12;letter-spacing:.01em;
- color:#fff3da;text-shadow:0 0 26px rgba(255,170,60,.85),0 0 60px rgba(255,130,20,.45)}
-.frase-grande .collega{color:var(--ciano);text-shadow:0 0 26px rgba(87,230,255,.95),0 0 60px rgba(40,180,255,.55)}
-.sottotitolo{margin-top:.7cqw;color:#ffe2ae;font-size:clamp(12px,1cqw,19px);text-shadow:0 0 14px rgba(255,170,60,.7)}
-.onda-barre{display:flex;align-items:center;gap:.28cqw;height:2.6cqw;min-height:30px;margin-top:.7cqw}
-.onda-barre i{width:.34cqw;min-width:4px;border-radius:99px;background:linear-gradient(180deg,#ffd98a,#ff7a1e);
- box-shadow:0 0 12px rgba(255,150,40,.85);animation:ondaBarra 1.1s ease-in-out infinite}
-@keyframes ondaBarra{0%,100%{transform:scaleY(.35)}50%{transform:scaleY(1)}}
-body.sre-ascolto .onda-barre i{background:linear-gradient(180deg,#b8ffd2,#22c55e);animation-duration:.55s}
-.pulsanti-centro{display:flex;gap:1cqw;margin-top:.9cqw;pointer-events:auto}
-#nodoVoce{background:linear-gradient(135deg,#ffe1a0,#ff9d2e);color:#2a1503;font-size:clamp(13px,1.1cqw,21px);
- padding:.85cqw 1.7cqw;box-shadow:0 0 3cqw rgba(255,160,50,.8)}
-#nodoVoce.ascolto{background:linear-gradient(135deg,#b8ffd2,#22c55e);box-shadow:0 0 3.6cqw rgba(80,255,150,.95)}
-#btnScriviComando{font-size:clamp(13px,1.05cqw,20px);padding:.85cqw 1.6cqw}
-/* Destra inclinata */
-.compito-pannello{right:.8%;top:9%;width:26.8%;height:42%;transform:perspective(900px) rotateY(calc(-4deg + var(--mx,0)*-5deg)) rotateX(calc(var(--my,0)*3deg));animation:galleggia 5.2s ease-in-out infinite}
-.attivita-pannello{right:.8%;top:52.5%;width:26.8%;height:34.5%;transform:perspective(900px) rotateY(calc(-4deg + var(--mx,0)*-5deg)) rotateX(calc(var(--my,0)*3deg));animation:galleggiaLento 7s ease-in-out infinite reverse}
-@keyframes galleggia{0%,100%{translate:0 0}50%{translate:0 -.5cqw}}
-@keyframes galleggiaLento{0%,100%{translate:0 -.25cqw}50%{translate:0 .4cqw}}
-.compito-titolo{font-size:clamp(17px,1.45cqw,27px);font-weight:850;line-height:1.22;text-shadow:0 0 16px rgba(255,200,120,.5)}
-.dettaglio{margin-top:.6cqw;color:var(--sabbia);line-height:1.5;font-size:clamp(11px,.86cqw,16px);overflow-wrap:anywhere;white-space:pre-line}
-.meta-compito{display:flex;flex-wrap:wrap;gap:.5cqw;margin-top:.7cqw}
-.meta-compito span{border:1px solid rgba(87,230,255,.4);background:rgba(6,16,30,.7);padding:.35cqw .65cqw;
- font-size:clamp(10px,.74cqw,14px);letter-spacing:.08em}.meta-compito b{color:var(--oro)}
-.consenso{text-align:center;margin:.65cqw 0 0}
-.azioni-piccole button{flex:1 1 30%;font-size:clamp(10px,.72cqw,14px);padding:.5cqw .4cqw}
-.attivita-lista{list-style:none;margin:0;padding:0;display:grid;gap:.75cqw}
-.attivita-lista li{display:flex;gap:.7cqw;align-items:flex-start;color:#e8f4ff;line-height:1.4;font-size:clamp(11px,.84cqw,16px);
- border-bottom:1px dotted rgba(87,230,255,.25);padding-bottom:.6cqw}
-.attivita-lista .punto{color:var(--ciano);text-shadow:0 0 10px var(--ciano)}
-.attivita-lista time{margin-left:auto;color:#9fc6da;font-size:.82em;white-space:nowrap}
-.sistema{display:none}
-/* Fondo indicatori + STOP */
-.barra-sotto{position:absolute;left:.6%;right:13.5%;bottom:.8%;height:10.5%;z-index:34;display:flex;align-items:center;gap:1.5cqw;
- padding:.6cqw 1.2cqw;background:var(--vetro);border:1px solid var(--bordo);backdrop-filter:blur(9px);
- clip-path:polygon(18px 0,100% 0,100% calc(100% - 18px),calc(100% - 18px) 100%,0 100%,0 18px);
- box-shadow:0 0 2.6cqw rgba(30,150,220,.25)}
-.misura{display:flex;align-items:center;gap:.7cqw;min-width:0}
-.anello{--val:0;width:3.4cqw;height:3.4cqw;min-width:44px;min-height:44px;border-radius:50%;display:grid;place-items:center;
- background:conic-gradient(var(--ambra) calc(var(--val)*1%),rgba(87,230,255,.18) 0);
- box-shadow:0 0 1.6cqw rgba(255,160,50,.5);transition:--val .6s}
-.anello i{width:72%;height:72%;border-radius:50%;background:#06101e;display:grid;place-items:center;font-style:normal;
- font-size:clamp(9px,.72cqw,13px);font-weight:800;color:#ffe2ae}
-.misura small{display:block;letter-spacing:.2em;color:var(--ciano);font-size:clamp(8px,.62cqw,12px)}
-.misura b{font-size:clamp(12px,1cqw,19px);white-space:nowrap}
-.ponte-fondo{display:flex;align-items:center;gap:.6cqw;border:1px solid rgba(87,230,255,.45);background:rgba(6,24,40,.72);
- padding:.6cqw .9cqw;font-size:clamp(11px,.85cqw,16px);white-space:nowrap}
-.ponte-fondo .punto{color:var(--ciano);text-shadow:0 0 12px var(--ciano)}
-.ultimo{min-width:0;flex:1}.ultimo small{display:block;color:var(--oro);letter-spacing:.18em;text-transform:uppercase;font-size:clamp(8px,.6cqw,11px)}
-.ultimo div{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:clamp(10px,.76cqw,14px);color:var(--sabbia)}
-.riattiva{font-size:clamp(10px,.74cqw,14px);white-space:nowrap}
-.stop{position:absolute;right:.8%;bottom:.8%;width:11.5%;height:10.5%;z-index:35;
- background:linear-gradient(180deg,#ff5a4d,#b42318);color:#fff;font-size:clamp(16px,1.5cqw,28px);letter-spacing:.14em;
- border-color:#ff8a7a;box-shadow:0 0 3cqw rgba(255,60,40,.8);animation:stopPulsa 2s ease-in-out infinite}
-@keyframes stopPulsa{50%{box-shadow:0 0 5cqw rgba(255,60,40,1)}}
-.indicatore-ascolto{position:absolute;left:50%;top:8.6%;transform:translateX(-50%);z-index:45;display:none;align-items:center;gap:.6cqw;
- border:2px solid var(--ambra);background:rgba(10,18,30,.96);color:var(--oro);border-radius:999px;padding:.55cqw 1.1cqw;
- font-weight:750;font-size:clamp(12px,.9cqw,18px);box-shadow:0 0 3cqw rgba(255,184,77,.85)}
-.indicatore-ascolto .punto-ascolto{width:.9cqw;height:.9cqw;min-width:12px;min-height:12px;border-radius:50%;background:var(--ambra);
- box-shadow:0 0 1.2cqw var(--ambra);animation:pulsaPunto 1s infinite}
-/* Pagina interna HUD */
-.cassetto{left:2%;right:2%;top:3.5%;bottom:12.5%;z-index:30;display:none;padding:0;overflow:hidden}
-.cassetto.aperto{display:grid;grid-template-columns:17% 1fr}
-.sidebar{display:flex;flex-direction:column;gap:.45cqw;padding:1.1cqw .9cqw;border-right:1px solid rgba(87,230,255,.3);
- background:linear-gradient(180deg,rgba(14,30,50,.95),rgba(5,10,20,.95))}
-.sidebar .marchio{font-size:clamp(16px,1.3cqw,25px);letter-spacing:.24em;color:var(--oro);line-height:1.2;margin-bottom:.2cqw}
-.sidebar .marchio small{display:block;font-size:clamp(8px,.6cqw,11px);color:var(--ciano);letter-spacing:.3em;text-transform:uppercase;margin-top:.25cqw}
-.sidebar button{display:flex;align-items:center;gap:.55cqw;text-align:left;background:transparent;border:1px solid transparent;
- padding:.6cqw .7cqw;color:var(--sabbia);font-size:clamp(11px,.85cqw,17px)}
-.sidebar button:hover{transform:translateX(.35cqw);background:rgba(87,230,255,.10)}
-.sidebar button.attiva{background:linear-gradient(90deg,#ffd98a,#ff9d2e);color:#2a1503;border-color:#ffe9c4}
-.sidebar .spaziatore{flex:1}
-.sidebar .versione-lato{color:var(--sabbia);font-size:clamp(10px,.7cqw,14px);border-top:1px dotted rgba(87,230,255,.35);padding-top:.6cqw;line-height:1.5}
-.pagina-interna{display:flex;flex-direction:column;min-width:0;min-height:0}
-.cassetto-testata{display:flex;align-items:center;gap:.9cqw;padding:.85cqw 1.2cqw;border-bottom:1px solid rgba(87,230,255,.3);background:rgba(10,22,38,.9)}
-.breadcrumb{color:var(--sabbia);font-size:clamp(11px,.8cqw,16px);white-space:nowrap}.breadcrumb b{color:var(--oro)}
-.cassetto-testata h2{margin:0;font-size:clamp(15px,1.15cqw,23px);color:var(--crema)}
-.cassetto-testata .chiudi{margin-left:auto}
-#cassettoContenuto{overflow:auto;padding:1.1cqw 1.3cqw;min-height:0}
-.chiudi{width:2.2cqw;height:2.2cqw;min-width:30px;min-height:30px;padding:0}
-table{width:100%;border-collapse:collapse;font-size:clamp(11px,.78cqw,15px)}
-th,td{text-align:left;padding:.45cqw .35cqw;border-bottom:1px solid rgba(87,230,255,.18);vertical-align:top;overflow-wrap:anywhere}
-th{color:var(--oro);font-size:clamp(9px,.62cqw,12px);letter-spacing:.12em;text-transform:uppercase}
-.registro{overflow:auto;font-family:Consolas,monospace;font-size:clamp(10px,.68cqw,13px);line-height:1.55;color:var(--sabbia);white-space:pre-wrap}
-.permessi{list-style:none;padding:0;margin:.4cqw 0;display:grid;gap:.5cqw;color:var(--sabbia);line-height:1.45;font-size:clamp(11px,.82cqw,16px)}
-.voce-box{display:grid;gap:.65cqw}
-.voce-stato{border:1px solid rgba(87,230,255,.38);padding:.7cqw;background:rgba(30,110,170,.14);line-height:1.45;font-size:clamp(11px,.85cqw,16px)}
-.voce-stato.ascolto{border-color:#8fe3a0;box-shadow:0 0 1.4cqw rgba(143,227,160,.35)}
-.trascrizione{min-height:2.4em;font-size:clamp(14px,1.05cqw,20px)}
-.voce-riga{display:flex;flex-wrap:wrap;gap:.55cqw;align-items:center}
-.voce-riga button{flex:1 1 180px}
-.voce-riga input{flex:2 1 240px;min-width:0;font:inherit;color:var(--crema);background:rgba(4,10,20,.88);
- border:1px solid rgba(87,230,255,.42);padding:.55cqw .8cqw}
-.voce-riga label{display:flex;gap:.45cqw;align-items:center;color:var(--sabbia);font-size:clamp(11px,.8cqw,15px)}
-.riga-foto{display:flex;gap:14px;align-items:flex-start;cursor:pointer;color:var(--sabbia);
- font-size:clamp(12px,.85cqw,16px);line-height:1.45;padding:.35cqw 0}
-.riga-foto>span{flex:1;min-width:0}
-.riga-foto input.interruttore-foto{appearance:none;-webkit-appearance:none;flex:0 0 auto;
- width:68px;height:38px;margin:2px 0 0;padding:0;border-radius:999px;position:relative;cursor:pointer;
- border:2px solid rgba(87,230,255,.65);background:rgba(4,10,20,.92);
- box-shadow:inset 0 0 12px rgba(0,0,0,.55);transition:background .18s,border-color .18s,box-shadow .18s}
-.riga-foto input.interruttore-foto::before{content:"";position:absolute;left:3px;top:3px;
- width:28px;height:28px;border-radius:50%;background:linear-gradient(180deg,#fff6e8,#cfe3ee);
- box-shadow:0 2px 8px rgba(0,0,0,.55);transition:transform .18s}
-.riga-foto input.interruttore-foto:checked{border-color:#8fe3a0;
- background:linear-gradient(135deg,#22c55e,#0e7a3d);box-shadow:0 0 16px rgba(80,255,150,.45)}
-.riga-foto input.interruttore-foto:checked::before{transform:translateX(30px)}
-.riga-foto input.interruttore-foto:focus-visible{outline:3px solid var(--oro);outline-offset:3px}
-.aiutante-box{border:1px solid rgba(87,230,255,.5);background:linear-gradient(155deg,rgba(16,34,52,.9),rgba(4,10,20,.86));padding:1cqw;box-shadow:0 0 2cqw rgba(30,150,220,.22)}
-.aiutante-riga{display:flex;gap:16px;align-items:flex-start;cursor:pointer;color:var(--sabbia);line-height:1.5}
-.aiutante-riga>span{flex:1;min-width:0}
-.aiutante-riga input.interruttore-aiutante{appearance:none;-webkit-appearance:none;flex:0 0 auto;width:76px;height:42px;margin:2px 0 0;padding:0;border-radius:999px;position:relative;cursor:pointer;border:2px solid rgba(87,230,255,.65);background:rgba(4,10,20,.92);box-shadow:inset 0 0 12px rgba(0,0,0,.55);transition:background .18s,border-color .18s,box-shadow .18s}
-.aiutante-riga input.interruttore-aiutante::before{content:"";position:absolute;left:3px;top:3px;width:32px;height:32px;border-radius:50%;background:linear-gradient(180deg,#fff6e8,#cfe3ee);box-shadow:0 2px 8px rgba(0,0,0,.55);transition:transform .18s}
-.aiutante-riga input.interruttore-aiutante:checked{border-color:#8fe3a0;background:linear-gradient(135deg,#22c55e,#0e7a3d);box-shadow:0 0 18px rgba(80,255,150,.45)}
-.aiutante-riga input.interruttore-aiutante:checked::before{transform:translateX(36px)}
-.aiutante-riga input.interruttore-aiutante:focus-visible{outline:3px solid var(--oro);outline-offset:3px}
-.aiutante-titolo{display:block;font-size:clamp(18px,1.35cqw,26px);font-weight:850;color:#fff3da}
-.aiutante-stato{display:block;margin-top:.25cqw;font-weight:750;color:#8fe3a0}
-.aiutante-stato.spento{color:var(--sabbia)}
-.aiutante-dati{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:.6cqw;margin-top:.85cqw}
-.aiutante-dati div{border:1px solid rgba(87,230,255,.38);background:rgba(6,16,30,.72);padding:.65cqw;overflow-wrap:anywhere}
-.aiutante-dati small{display:block;color:var(--ciano);letter-spacing:.14em;text-transform:uppercase;margin-bottom:.25cqw}
-.dialogo-riga{display:flex;gap:12px;align-items:flex-start;cursor:pointer;color:var(--sabbia);line-height:1.45;margin-top:.85cqw;border-top:1px dotted rgba(87,230,255,.35);padding-top:.85cqw}
-.dialogo-riga>span{flex:1;min-width:0}
-.dialogo-riga input.interruttore-dialogo{appearance:none;-webkit-appearance:none;flex:0 0 auto;width:56px;height:32px;margin:2px 0 0;padding:0;border-radius:999px;position:relative;cursor:pointer;border:2px solid rgba(87,230,255,.65);background:rgba(4,10,20,.92);box-shadow:inset 0 0 10px rgba(0,0,0,.55);transition:background .18s,border-color .18s,box-shadow .18s}
-.dialogo-riga input.interruttore-dialogo::before{content:"";position:absolute;left:3px;top:3px;width:22px;height:22px;border-radius:50%;background:linear-gradient(180deg,#fff6e8,#cfe3ee);box-shadow:0 2px 8px rgba(0,0,0,.55);transition:transform .18s}
-.dialogo-riga input.interruttore-dialogo:checked{border-color:#8fe3a0;background:linear-gradient(135deg,#22c55e,#0e7a3d);box-shadow:0 0 14px rgba(80,255,150,.4)}
-.dialogo-riga input.interruttore-dialogo:checked::before{transform:translateX(24px)}
-.dialogo-riga input.interruttore-dialogo:focus-visible{outline:3px solid var(--oro);outline-offset:3px}
-.dialogo-titolo{display:block;font-weight:800;color:#fff3da}
-
-.anteprima-shot{position:absolute;inset:4% 7%;z-index:60;display:none;flex-direction:column;gap:.7cqw;
- background:rgba(8,16,28,.98);border:2px solid var(--ambra);padding:1cqw;box-shadow:0 0 4cqw rgba(255,160,50,.5)}
-.anteprima-shot.aperta{display:flex}.anteprima-shot h2{margin:0;color:var(--oro);font-size:clamp(18px,1.5cqw,30px)}
-.anteprima-shot img{flex:1;min-height:0;width:100%;object-fit:contain;background:#000}
-@container (max-width:900px){
- .stato-alto{display:none}.moduli{width:15%}.modulo .num{display:none}.box-sara{display:none}
- .centro-basso{left:16%;right:30%}.etichetta{display:none}.ultimo{display:none}
-}
-@container (max-width:640px){
- .moduli{display:none}.centro-basso{left:2%;right:36%}.compito-pannello,.attivita-pannello{width:34%}
- .barra-sotto{right:16%}.misura small{display:none}.ponte-fondo{display:none}
-}
-</style>
-
+:root{--teal:#008080;--grigio:#c0c0c0;--grigio-chiaro:#dfdfdf;--blu:#000080;--blu-chiaro:#1084d0;--nero:#111;--verde:#33ff66;--ambra:#ffd75e;--rosso:#c40000}
+*{box-sizing:border-box}html{background:var(--teal)}
+body{margin:0;min-height:100vh;padding:14px 14px 64px;background:var(--teal);color:var(--nero);font-family:Tahoma,"MS Sans Serif",Verdana,sans-serif;font-size:15px}
+button,input,select,textarea{font:inherit}
+button{min-height:38px;padding:7px 13px;color:#000;background:var(--grigio);border:2px solid;border-color:#fff #404040 #404040 #fff;box-shadow:inset 1px 1px #dfdfdf,inset -1px -1px #808080;cursor:pointer}
+button:active:not(:disabled){border-color:#404040 #fff #fff #404040;box-shadow:inset 1px 1px #808080}
+button:disabled{color:#666;text-shadow:1px 1px #eee;cursor:not-allowed}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px dotted #000;outline-offset:2px}
+input[type="text"],input[type="password"],select{width:100%;min-height:38px;padding:7px 9px;background:#fff;color:#000;border:2px solid;border-color:#404040 #fff #fff #404040;box-shadow:inset 1px 1px #808080}
+input[type="checkbox"]{width:22px;height:22px;accent-color:#000080;flex:0 0 auto}
+label{font-weight:700}
+.finestra{max-width:1500px;margin:0 auto;background:var(--grigio);padding:4px;border:2px solid;border-color:#dfdfdf #000 #000 #dfdfdf;box-shadow:4px 4px 0 rgba(0,0,0,.35)}
+.barra-titolo{display:flex;align-items:center;gap:10px;min-height:42px;padding:6px 8px;color:#fff;background:linear-gradient(90deg,var(--blu),var(--blu-chiaro));font-size:19px;font-weight:800}
+.barra-titolo .titolo{flex:1;min-width:0;overflow-wrap:anywhere}.versione{font-size:15px;white-space:nowrap}
+.pulsanti-finestra{display:flex;gap:4px}.pulsanti-finestra span{display:grid;place-items:center;width:30px;height:28px;background:var(--grigio);color:#000;border:2px solid;border-color:#fff #404040 #404040 #fff}
+.menu{display:flex;flex-wrap:wrap;gap:4px;padding:6px 4px 2px}.menu span{padding:4px 9px}.menu span::first-letter{text-decoration:underline}
+.contenuto{padding:8px}.intestazione{display:grid;grid-template-columns:1fr auto;gap:12px;align-items:start;margin-bottom:10px}
+h1{margin:0;font-size:clamp(25px,3vw,38px);line-height:1.1}.frase{margin:5px 0 0;font-size:17px}
+.stato-generale{min-width:250px;padding:10px;background:#fff;border:2px solid;border-color:#404040 #fff #fff #404040;box-shadow:inset 1px 1px #808080}
+.stato-generale strong{display:block;font-size:18px}.stato-generale.fermata{background:#ffe1e1;color:#700000}
+.griglia-stato{display:grid;grid-template-columns:repeat(4,minmax(180px,1fr));gap:8px;margin-bottom:10px}
+fieldset{min-width:0;margin:0;padding:10px;border:2px groove #fff;background:var(--grigio)}legend{padding:0 6px;font-weight:800}
+.valore{font-size:18px;font-weight:800;overflow-wrap:anywhere}.dettaglio{margin-top:5px;line-height:1.4;overflow-wrap:anywhere}
+.riga{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.riga>*{flex:1 1 auto}
+.cmd-griglia{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px}
+.cmd-finestra{min-width:0;background:var(--grigio);padding:3px;border:2px solid;border-color:#dfdfdf #000 #000 #dfdfdf}
+.cmd-titolo{display:flex;align-items:center;gap:8px;padding:6px 8px;color:#fff;background:linear-gradient(90deg,var(--blu),var(--blu-chiaro));font-weight:800}
+.cmd-titolo span:first-child{flex:1}
+.cmd{height:390px;overflow:auto;padding:12px;background:#000;color:var(--verde);font-family:"Lucida Console",Consolas,"Courier New",monospace;font-size:15px;line-height:1.45;white-space:pre-wrap;overflow-wrap:anywhere;border:2px solid;border-color:#404040 #fff #fff #404040}
+.cmd .ambra{color:var(--ambra)}.cmd .rosso{color:#ff7777}.cmd .bianco{color:#fff}.cmd .ciano{color:#66eaff}
+.approvazione{margin-top:8px;padding:10px;background:#ffffe1;border:2px solid;border-color:#fff #404040 #404040 #fff}
+.approvazione[hidden]{display:none}.approvazione h2{margin:0 0 6px;font-size:20px}
+.approvazione p{margin:5px 0;line-height:1.45;white-space:pre-wrap;overflow-wrap:anywhere}
+.pulsanti-yn{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
+.pulsanti-yn button{min-height:54px;font-size:19px;font-weight:900}
+#btnApprovaY{background:#b9ffb9}#btnRifiutaN{background:#ffd0d0}
+.sotto-cmd{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px}
+details{margin-bottom:10px;background:var(--grigio);border:2px groove #fff}
+summary{cursor:pointer;padding:11px 12px;font-size:18px;font-weight:900}details>.interno{padding:0 12px 12px}
+.due-colonne{display:grid;grid-template-columns:1fr 1fr;gap:10px}.tre-colonne{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.campo{margin-bottom:10px}.campo label{display:block;margin-bottom:5px}.aiuto{margin:6px 0;line-height:1.45}
+.interruttore-riga{display:flex;gap:10px;align-items:flex-start;padding:10px;background:#fff;border:2px solid;border-color:#404040 #fff #fff #404040;margin-bottom:10px}
+.interruttore-riga label{font-size:17px}
+table{width:100%;border-collapse:collapse;background:#fff}th,td{padding:7px;border:1px solid #808080;text-align:left;overflow-wrap:anywhere}th{background:var(--blu);color:#fff}
+.tabella-scroll{max-height:300px;overflow:auto;border:2px solid;border-color:#404040 #fff #fff #404040}
+dl.sistema{margin:0}dl.sistema div{display:grid;grid-template-columns:180px 1fr;gap:8px;padding:6px;border-bottom:1px solid #999}dt{font-weight:800}dd{margin:0;overflow-wrap:anywhere}
+.lista-programmi{display:grid;gap:8px}.programma{display:flex;gap:8px;align-items:center;background:#fff;padding:8px;border:1px solid #808080}.programma span{flex:1;overflow-wrap:anywhere}
+.avviso{display:none;margin-bottom:10px;padding:11px;background:#fff8c5;color:#4a3500;border:2px solid;border-color:#fff #404040 #404040 #fff;font-weight:700}
+.banner-aggiornamento{display:none;margin-bottom:10px;padding:11px;background:#e8ffe8;border:2px solid;border-color:#fff #404040 #404040 #fff}
+.banner-aggiornamento.errore{background:#ffe1e1}
+.barra-progresso{height:24px;margin:8px 0;background:#fff;border:2px solid;border-color:#404040 #fff #fff #404040;overflow:hidden}
+.barra-progresso div{height:100%;width:0;background:repeating-linear-gradient(90deg,var(--blu) 0 14px,#fff 14px 18px)}
+.anteprima-shot{display:none;margin-bottom:10px;padding:10px;background:#fff;border:2px groove #fff}.anteprima-shot.aperta{display:block}
+.anteprima-shot img{display:block;max-width:100%;max-height:520px;margin:8px auto;border:1px solid #000}
+.barra-start{position:fixed;left:0;right:0;bottom:0;z-index:50;display:flex;align-items:center;gap:8px;min-height:56px;padding:6px 8px;background:var(--grigio);border-top:2px solid #fff;box-shadow:0 -1px #dfdfdf}
+.start{font-weight:900;font-size:18px;min-width:112px}
+.stato-barra{flex:1;min-width:0;padding:8px;background:var(--grigio-chiaro);border:2px solid;border-color:#404040 #fff #fff #404040;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.orologio{padding:8px;border:2px solid;border-color:#404040 #fff #fff #404040;white-space:nowrap}
+#btnStop{min-width:150px;min-height:44px;background:var(--rosso);color:#fff;font-size:20px;font-weight:1000;letter-spacing:.06em}
+#btnRiattiva{min-height:44px;font-weight:900}
+.indicatore-ascolto{display:none;margin-bottom:10px;padding:11px;background:#fff3a6;font-weight:900;border:2px solid;border-color:#fff #404040 #404040 #fff}
+.registro{max-height:300px;overflow:auto;background:#fff;padding:10px;border:2px solid;border-color:#404040 #fff #fff #404040}
+.registro div{padding:5px 0;border-bottom:1px dotted #888;overflow-wrap:anywhere}
+@media(max-width:1050px){.griglia-stato{grid-template-columns:1fr 1fr}.cmd-griglia,.sotto-cmd,.due-colonne,.tre-colonne{grid-template-columns:1fr}.cmd{height:330px}}
+@media(max-width:650px){body{padding:6px 6px 112px}.contenuto{padding:5px}.intestazione,.griglia-stato{grid-template-columns:1fr}.barra-titolo{font-size:16px}.pulsanti-finestra,.start,.orologio{display:none}.barra-start{flex-wrap:wrap}#btnStop{flex:1}.cmd{height:300px;font-size:14px}dl.sistema div{grid-template-columns:1fr}}
 </style>
 </head>
 <body>
-<div class="palco" id="palco" aria-label="S.R.E. Sara Radiance Entity">
-  <canvas id="scenaFilm" aria-hidden="true"></canvas>
-  <div class="scansione" aria-hidden="true"></div>
-
-  <header class="barra-alta">
-    <div class="marchio-alto"><div class="sole-logo" aria-hidden="true"></div>
-      <div><b>S.R.E.</b><small>SARA RADIANCE ENTITY</small></div></div>
-    <div class="stato-alto">Nucleo Radiance <b id="nucleoStato">Online</b> &nbsp;▂▄▆&nbsp;
-      Collegamento <span class="ciano" id="collegamentoStato">Stabile</span></div>
-    <div id="orologio" aria-label="Ora attuale">--:--:--</div>
-    <div class="barra-stato" id="stato">
-      <span><span class="punto">●</span> <span id="statoTesto">Locale · 100% privato</span></span>
-      <small>v<span id="versione">—</span> · <span id="cloudTesto">Sara non collegata</span></small>
+<main class="finestra" aria-label="S.R.E. Windows 98">
+  <div class="barra-titolo"><span aria-hidden="true">▣</span><span class="titolo">S.R.E. — Sara Radiance Entity</span><span class="versione">v<span id="versione">0.9.17</span></span><span class="pulsanti-finestra" aria-hidden="true"><span>_</span><span>□</span><span>×</span></span></div>
+  <nav class="menu" aria-label="Menu S.R.E."><span>File</span><span>Controllo</span><span>IA locali</span><span>Permessi</span><span>?</span></nav>
+  <div class="contenuto">
+    <div class="intestazione">
+      <div><h1>S.R.E. Windows 98</h1><p class="frase">Una luce che collega, non comanda.</p><p class="dettaglio">Una sola pagina minimal: tutto resta visibile, senza Mini Sara e senza finestre separate.</p></div>
+      <div class="stato-generale" id="statoGenerale" role="status"><strong id="statoTesto">Avvio in corso…</strong><span id="statoDettaglio">Leggo lo stato vero dal Vapex.</span></div>
     </div>
-  </header>
+    <div class="avviso" id="avviso" role="alert"></div>
+    <div class="indicatore-ascolto" id="indicatoreAscolto" role="status">● Sto ascoltando… parla dopo il bip</div>
+    <section class="banner-aggiornamento" id="bannerAggiornamento" role="status"><strong id="bannerAggiornamentoTesto"></strong><div class="riga" style="margin-top:8px"><button type="button" id="btnChiudiEsito">Ho capito</button></div></section>
 
-  <div class="avviso" id="avviso" role="alert"></div>
-  <div class="indicatore-ascolto" id="indicatoreAscolto" role="status"><span class="punto-ascolto"></span><span id="indicatoreAscoltoTesto">🎙 Sto ascoltando… parla dopo il bip</span></div>
-  <div class="banner-aggiornamento" id="bannerAggiornamento" role="status">
-    <span id="bannerAggiornamentoTesto"></span>
-    <button id="btnChiudiBannerAggiornamento">Ho capito</button>
-  </div>
+    <section class="griglia-stato" aria-label="Stato principale">
+      <fieldset><legend>Ponte Tailscale</legend><div class="valore" id="ponteStato">—</div><div class="dettaglio" id="ponteDettaglio">Telefono ponte non ancora letto.</div></fieldset>
+      <fieldset><legend>Ollama locale</legend><div class="valore" id="ollamaStato">—</div><div class="dettaglio" id="ollamaDettaglio">Solo 127.0.0.1 sul Vapex.</div></fieldset>
+      <fieldset><legend>Livello 3</legend><div class="valore" id="livelloStato">Spento</div><div class="dettaglio" id="livelloDettaglio">Nessuna sessione controllo attiva.</div></fieldset>
+      <fieldset><legend>Voce</legend><div class="valore" id="voceStato">Ctrl+Alt+S</div><div class="dettaglio" id="voceDettaglio">Push-to-talk offline in italiano.</div></fieldset>
+    </section>
 
-  <nav class="moduli" aria-label="Moduli S.R.E.">
-    <h2>MODULI</h2>
-    <button class="modulo attiva" data-apri="mappa"><span class="num">01</span><span class="icona">⌂</span>Home</button>
-    <button class="modulo" data-apri="voce"><span class="num">02</span><span class="icona">🎙</span>Voce</button>
-    <button class="modulo" data-apri="file"><span class="num">03</span><span class="icona">🗂</span>File</button>
-    <button class="modulo" data-apri="permessi"><span class="num">04</span><span class="icona">🛡</span>Permessi<span class="badge" id="badgePermessi">1</span></button>
-    <button class="modulo" data-apri="registro"><span class="num">05</span><span class="icona">☰</span>Registro</button>
-    <button class="modulo" data-apri="pc"><span class="num">06</span><span class="icona">⚙</span>Stato PC</button>
-    <div class="box-sara"><b>Sara è qui con te</b>
-      <p>Ogni azione importante aspetta sempre la tua approvazione, Marco. Voce Push-to-talk offline.</p>
-      <p>Sara: <span id="connSara">Non collegata</span> · Compito: <span id="connCompito">Nessuno</span></p></div>
-  </nav>
-
-  <div class="etichetta voce-eti" aria-hidden="true"><span class="punto">●</span> VOCE · <span id="etiVoce">PRONTA</span></div>
-  <div class="etichetta ponte-eti" aria-hidden="true"><span class="punto">●</span> PONTE · <span id="etiPonte">—</span></div>
-  <div class="etichetta pc-eti" aria-hidden="true"><span class="punto">●</span> PC <span id="etiPc">VAPEX</span> · ONLINE</div>
-  <div class="etichetta permessi-eti" aria-hidden="true"><span class="punto">●</span> PERMESSI · <span id="etiPermessi">PROTETTI</span></div>
-
-  <div class="centro-basso">
-    <div class="frase-grande">Una luce che <span class="collega">collega</span>,<br>non comanda</div>
-    <div class="sottotitolo" id="sottotitoloSara">Sara è pronta. Dimmi pure cosa facciamo, Marco.</div>
-    <div class="onda-barre" id="ondaBarre" aria-hidden="true"></div>
-    <div class="pulsanti-centro">
-      <button id="nodoVoce" aria-label="Parla con Sara">🎙 Parla con Sara</button>
-      <button id="btnScriviComando" aria-label="Scrivi un comando">✎ Scrivi un comando</button>
-    </div>
-  </div>
-
-  <section class="pannello compito-pannello" id="pannelloCompito" aria-label="Compito in attesa">
-    <h2>● Compito in attesa</h2>
-    <div class="compito-titolo" id="compitoTitolo">Nessun compito in attesa</div>
-    <div class="dettaglio" id="compitoDescrizione">Scegli un'azione consentita: S.R.E. la proporrà e aspetterà la tua approvazione.</div>
-    <div class="meta-compito"><span>Richiesto da <b id="metaOrigine">—</b></span><span>Livello <b id="metaLivello">sola lettura</b></span></div>
-    <div class="azioni">
-      <button class="approva" id="btnApprova">✓ Approva</button>
-      <button class="rifiuta" id="btnRifiuta">✕ Rifiuta</button>
-    </div>
-    <div class="azioni azioni-piccole">
-      <button id="btnStato">Proponi stato PC</button>
-      <button id="btnCartella">Scegli cartella</button>
-      <button id="btnScreenshot">Screenshot</button>
-    </div>
-    <p class="testo consenso">S.R.E. non agisce senza il tuo consenso.</p>
-  </section>
-
-  <section class="pannello attivita-pannello" aria-label="Attività recente">
-    <h2>● Attività recente</h2>
-    <ul class="attivita-lista" id="attivitaRecente"></ul>
-    <dl class="sistema" id="sistema" aria-hidden="true"></dl>
-  </section>
-  <section class="pannello cassetto" id="cassetto" aria-label="Pagina interna S.R.E.">
-    <nav class="sidebar" aria-label="Sezioni S.R.E.">
-      <div class="marchio">S.R.E.<small>Sara Radiance Entity</small></div>
-      <button data-apri="mappa">✦ Home luminosa</button>
-      <button data-apri="pc">▣ Stato PC</button>
-      <button data-apri="file">▤ File</button>
-      <button data-apri="voce">🎙 Voce</button>
-      <button data-apri="permessi">⚿ Permessi e aggiornamenti</button>
-      <button data-apri="registro">☰ Registro attività</button>
-      <div class="spaziatore"></div>
-      <div class="versione-lato">Versione <span id="versioneLato">—</span><br>
-        Una luce che collega, non comanda.</div>
-    </nav>
-    <div class="pagina-interna">
-      <div class="cassetto-testata">
-        <button class="btn-indietro" id="btnIndietro">← Indietro</button>
-        <span class="breadcrumb">Home › <b id="breadcrumbSezione">Dettagli</b></span>
-        <h2 id="cassettoTitolo">Dettagli</h2>
-        <button class="chiudi" id="btnChiudiCassetto" aria-label="Torna alla Home">✕</button>
+    <section class="cmd-griglia" aria-label="Due pannelli CMD fissi">
+      <div class="cmd-finestra">
+        <div class="cmd-titolo"><span>CMD Controllo</span><span aria-hidden="true">_ □ ×</span></div>
+        <div class="cmd" id="cmdControllo" role="log" aria-label="Registro controllo e approvazioni" tabindex="0">C:\S.R.E.&gt; Avvio…</div>
+        <section class="approvazione" id="approvazioneBox" hidden aria-live="assertive">
+          <h2 id="compitoTitolo">Approvazione richiesta</h2><p id="compitoDescrizione"></p>
+          <p><strong>Rischio:</strong> <span id="compitoRischio"></span></p>
+          <p><strong>Premi Y per approvare oppure N per negare.</strong> Nessuna risposta = nessuna azione.</p>
+          <div class="pulsanti-yn"><button type="button" id="btnApprovaY">Y · Approva</button><button type="button" id="btnRifiutaN">N · Nega</button></div>
+        </section>
       </div>
-      <div id="cassettoContenuto"></div>
-    </div>
-  </section>
+      <div class="cmd-finestra">
+        <div class="cmd-titolo"><span>CMD Sara ↔ IA locali</span><span aria-hidden="true">_ □ ×</span></div>
+        <div class="cmd" id="cmdAiLocali" role="log" aria-label="Dialogo Sara e aiutante locale" tabindex="0">C:\S.R.E.&gt; Squadra Locale pronta.</div>
+        <div class="approvazione"><h2>Squadra Locale</h2><p id="squadraDettaglio">37 skill disponibili, massimo 3 per compito. Pacchetto Graphify solo con nodi pertinenti e senza segreti.</p><p><strong>Profilo:</strong> <span id="profiloAiDettaglio">Automatico da Sara: veloce 8B o profondo 12–14B.</span></p></div>
+      </div>
+    </section>
 
-  <section class="anteprima-shot" id="anteprimaShot" aria-label="Anteprima screenshot">
-    <h2>Screenshot catturato</h2>
-    <p class="testo" id="anteprimaShotTesto">Controlla l'anteprima: non è stata inviata.</p>
-    <img id="anteprimaShotImg" alt="Anteprima screenshot locale">
-    <div class="azioni">
-      <button class="approva" id="btnInviaShot">Invia screenshot a Sara</button>
-      <button class="rifiuta" id="btnScartaShot">Scarta screenshot</button>
-      <button id="btnChiudiShot">Chiudi anteprima</button>
-    </div>
-  </section>
-  <footer class="barra-sotto" aria-label="Stato vero del Vapex">
-    <div class="misura"><div class="anello" id="anelloCpu"><i id="cpuPerc">—</i></div>
-      <div><small>CPU VAPEX</small><b id="cpuValore">—</b></div></div>
-    <div class="misura"><div class="anello" id="anelloRam"><i id="ramPerc">—</i></div>
-      <div><small>RAM</small><b id="ramValore">—</b></div></div>
-    <div class="misura"><div class="anello" id="anelloDisco"><i id="discoPerc">—</i></div>
-      <div><small>DISCO LIBERO</small><b id="discoValore">—</b></div></div>
-    <div class="ponte-fondo"><span class="punto">●</span> Telefono ponte · <b id="ponteFondo">—</b></div>
-    <div class="ultimo"><small>Ultimo evento reale</small><div id="ultimoEvento">Avvio di S.R.E.</div></div>
-    <button class="riattiva" id="btnRiattiva">Riattiva</button>
-    <button class="riattiva" id="btnChiudi">Chiudi S.R.E.</button>
-  </footer>
-  <button class="stop" id="btnStop" aria-label="STOP: ferma tutto subito">■ STOP</button>
-</div>
+    <section class="anteprima-shot" id="anteprimaShot">
+      <h2>Anteprima screenshot locale</h2><p id="anteprimaShotTesto">Lo screenshot non è stato inviato.</p>
+      <img id="anteprimaShotImg" alt="Anteprima locale dello schermo del Vapex">
+      <p>Serve una <strong>seconda approvazione separata</strong> prima dell’invio a Sara.</p>
+      <div class="riga"><button type="button" id="btnInviaShot">Invia screenshot a Sara</button><button type="button" id="btnScartaShot">Scarta screenshot</button><button type="button" id="btnChiudiAnteprima">Chiudi anteprima</button></div>
+    </section>
+
+    <section class="sotto-cmd">
+      <fieldset><legend>Azioni consentite</legend><p class="aiuto">Ogni azione viene proposta nel CMD Controllo e aspetta Y oppure N.</p><div class="riga"><button type="button" id="btnStato">Controlla stato PC</button><button type="button" id="btnCartella">Scegli cartella</button><button type="button" id="btnScreenshot">Proponi screenshot</button></div></fieldset>
+      <fieldset><legend>Parla o scrivi a S.R.E.</legend><div class="campo"><label for="comandoTesto">Comando scritto</label><input id="comandoTesto" type="text" autocomplete="off" placeholder="controlla il PC, approva, rifiuta, stop…"></div><div class="riga"><button type="button" id="btnScriviComando">Esegui comando scritto</button><button type="button" id="btnParla">Parla ora</button></div><p class="aiuto" id="voceTrascrizione">Voce offline Vosk italiano; la risposta vocale non è la voce Sara di Muse.</p></fieldset>
+    </section>
+
+    <details open><summary>Controllo completo e Livello 3</summary><div class="interno due-colonne">
+      <div>
+        <p class="aiuto" id="controlloDettaglio">Spento. Attiva una sessione temporanea solo quando vuoi. STOP revoca subito.</p>
+        <div class="campo"><label for="durataControllo">Durata sessione</label><select id="durataControllo"><option value="5">5 minuti</option><option value="15" selected>15 minuti</option><option value="30">30 minuti</option><option value="60">60 minuti</option></select></div>
+        <div class="interruttore-riga"><input id="checkFotoSchermo" type="checkbox"><div><label for="checkFotoSchermo">Foto schermo per Sara</label><div class="dettaglio">Solo Livello 3, solo via Telefono ponte Tailscale, mai Cloudflare. Le foto restano in memoria e vengono cancellate subito dopo la lettura.</div></div></div>
+        <div class="riga"><button type="button" data-livello="1">Livello 1 · Finestre</button><button type="button" data-livello="2">Livello 2 · Mouse/tastiera</button><button type="button" data-livello="3">Livello 3 · Completo</button></div>
+      </div>
+      <div><p class="aiuto">Invii, cancellazioni, installazioni e pagamenti chiedono sempre conferma separata. Password, codici e UAC mai al posto tuo.</p><div class="riga"><button type="button" id="btnChiudiSessione">Chiudi sessione controllo</button><button type="button" id="btnAnnullaFile">Annulla ultima operazione file</button></div><p class="aiuto" id="ultimoPiano">Ultimo piano: nessuno.</p></div>
+    </div></details>
+
+    <details open><summary>Aiutante locale e Squadra Locale</summary><div class="interno">
+      <div class="interruttore-riga"><input id="checkAiutanteLocale" type="checkbox"><div><label for="checkAiutanteLocale">Aiutante locale</label><div class="dettaglio" id="aiutanteStatoDettaglio">Spento · Sara non può assegnare compiti.</div><div class="dettaglio">Sara → Telefono ponte → S.R.E. → Ollama locale. Nessun Livello 3, nessun controllo PC. STOP blocca tutto subito.</div></div></div>
+      <div class="tre-colonne" id="profiliAiutante">
+        <fieldset><legend>Veloce</legend><div class="valore" id="modelloVeloce">aiutante-sara</div><div class="dettaglio">Compiti semplici e veloci.</div></fieldset>
+        <fieldset><legend>Profondo</legend><div class="valore" id="modelloProfondoValore">aiutante-sara-profondo</div><div class="dettaglio">Ragionamento e testi più impegnativi.</div></fieldset>
+        <fieldset><legend>Skill e Graphify</legend><div class="valore" id="skillGraphifyValore">37 skill</div><div class="dettaglio" id="skillGraphifyDettaglio">Massimo 3 skill e nodi pertinenti.</div></fieldset>
+      </div>
+      <div class="due-colonne" style="margin-top:10px">
+        <div><div class="campo"><label for="modelloProfondoAiutante">Nome Ollama modello profondo</label><input id="modelloProfondoAiutante" type="text" autocomplete="off"></div><button type="button" id="btnSalvaProfondo">Salva modello profondo</button><p class="aiuto">Il nome si configura solo qui sul Vapex. Sara sceglie solo veloce oppure profondo; nessun nome modello arriva dal Ponte.</p></div>
+        <div><div class="interruttore-riga"><input id="checkDialogoAiutante" type="checkbox" checked><div><label for="checkDialogoAiutante">Mostra dialogo nel CMD destro</label><div class="dettaglio">Spegnilo per i compiti privati: richiesta e risposta restano nascoste, il compito funziona lo stesso.</div></div></div><p class="aiuto" id="ultimoAiutante">Ultimo compito: nessuno.</p></div>
+      </div>
+    </div></details>
+
+    <details><summary>Telefono ponte Tailscale</summary><div class="interno due-colonne">
+      <div><p class="aiuto">Seconda sorgente parallela a Cloudflare. Il token resta salvato solo su questo PC e non viene mai mostrato.</p><p class="aiuto" id="ponteConfigDettaglio">Non configurato.</p>
+      <div class="campo"><label for="ponteUrl">Indirizzo Telefono ponte</label><input id="ponteUrl" type="text" autocomplete="off" placeholder="Indirizzo Tailscale del telefono"></div>
+      <div class="campo"><label for="ponteToken">Token Telefono ponte</label><input id="ponteToken" type="password" autocomplete="off" placeholder="Token già salvato: lascia vuoto per tenerlo"></div>
+      <div class="riga"><button type="button" id="btnSalvaPonte">Salva ponte</button><button type="button" id="btnProvaPonte">Prova ponte</button></div><p class="aiuto">Per scollegare: svuota indirizzo e token, poi Salva ponte.</p></div>
+      <div><h2>Collegamento Sara</h2><p class="aiuto" id="collegamentoDettaglio">Stato collegamento in lettura.</p><div class="riga"><button type="button" id="btnGeneraCodice">Genera codice accoppiamento</button><button type="button" id="btnAutorizzaCartella">Autorizza cartella Sara</button></div><p class="aiuto" id="cartellaAutorizzata">Cartella autorizzata: nessuna.</p></div>
+    </div></details>
+
+    <details><summary>Programmi consentiti, cartella e sistema</summary><div class="interno due-colonne">
+      <div><h2>Programmi consentiti</h2><p class="aiuto">Sara può proporre solo questi programmi scelti da te, senza argomenti e sempre con approvazione Y/N.</p><div class="lista-programmi" id="listaProgrammi"></div><div class="riga" style="margin-top:8px"><button type="button" id="btnAggiungiProgramma">Aggiungi programma</button></div>
+      <h2>Cartella elencata</h2><p class="aiuto" id="cartellaDettaglio">Nessuna cartella scelta.</p><div class="tabella-scroll"><table><thead><tr><th>Nome</th><th>Tipo</th><th>Dimensione</th><th>Modificato</th></tr></thead><tbody id="tabellaElementi"></tbody></table></div><p class="aiuto" id="notaElementi"></p></div>
+      <div><h2>Sistema Vapex</h2><dl class="sistema" id="sistema"></dl><h2>Metriche</h2><p class="aiuto" id="metricheDettaglio">CPU, RAM e disco in lettura.</p></div>
+    </div></details>
+
+    <details><summary>Voce e tasto globale</summary><div class="interno">
+      <p class="aiuto" id="tastoDettaglio">Premi Ctrl+Alt+S da qualsiasi app per parlare con S.R.E.</p>
+      <div class="riga" id="scelteTasto"><button type="button" data-tasto="ctrl+alt+s">Ctrl+Alt+S</button><button type="button" data-tasto="ctrl+alt+v">Ctrl+Alt+V</button><button type="button" data-tasto="ctrl+shift+s">Ctrl+Shift+S</button><button type="button" id="btnTastoPersonalizzato">Scegli combinazione…</button></div>
+      <p class="aiuto">Comandi: «controlla il PC», «scegli cartella», «apri Arduino», «attiva controllo completo», «disattiva controllo», «screenshot», «invia screenshot», «approva», «rifiuta», «stop», «riattiva».</p>
+    </div></details>
+
+    <details open><summary>Aggiornamenti S.R.E.</summary><div class="interno">
+      <p class="aiuto" id="aggiornamentoDettaglio">Controllo aggiornamenti in corso.</p>
+      <div class="barra-progresso" aria-label="Avanzamento aggiornamento"><div id="barraAggiornamento"></div></div>
+      <p class="aiuto" id="progressoAggiornamento">Nessun aggiornamento in corso.</p>
+      <div class="riga"><button type="button" id="btnControllaAggiornamenti">Controlla aggiornamenti</button><button type="button" id="btnAggiorna" disabled>Aggiorna</button><button type="button" id="btnRollback">Rollback versione precedente</button></div>
+      <p class="aiuto">Nessun aggiornamento silenzioso: parte solo con il tuo clic Aggiorna e l’hash SHA-256 viene verificato.</p>
+    </div></details>
+
+    <details><summary>Registro attività</summary><div class="interno"><div class="registro" id="registroAttivita" role="log" aria-label="Registro attività"></div></div></details>
+  </div>
+</main>
+<footer class="barra-start"><button type="button" class="start" id="btnStart">▣ Start</button><div class="stato-barra" id="statoBarra">S.R.E. 0.9.17 · Windows 98 · due CMD fissi</div><button type="button" id="btnRiattiva" disabled>Riattiva</button><button type="button" id="btnStop" aria-label="STOP: ferma tutto subito">■ STOP</button><div class="orologio" id="orologio">--:--</div></footer>
 <script>
-const token = new URLSearchParams(location.search).get("token") || "";
-const $ = id => document.getElementById(id);
-let datiCorrenti = null;
-let sezioneAperta = "mappa";
-let screenshotMostrato = "";
-let ultimaRichiestaAscolto = 0;
-
-
-
-function mostraErrore(messaggio){
-  const avviso = $("avviso");
-  avviso.textContent = messaggio;
-  avviso.style.display = messaggio ? "block" : "none";
-}
-
-async function chiama(percorso, metodo="GET", corpoDati=null){
-  const risposta = await fetch(percorso, {
-    method: metodo,
-    headers: {"X-SRE-Token": token, "Content-Type": "application/json"},
-    body: metodo === "POST" ? JSON.stringify(corpoDati || {}) : undefined
-  });
-  const dati = await risposta.json().catch(() => ({}));
-  if(!risposta.ok) throw new Error(dati.errore || "Qualcosa non ha funzionato. Riprova.");
+"use strict";
+const token=new URLSearchParams(location.search).get("token")||"";
+const $=id=>document.getElementById(id);
+let datiCorrenti=null,fotoSchermoScelta=false,screenshotMostrato="",ultimaRichiestaAscolto=0;
+let statoVoceAscolto=false,riavvioAggiornamentoInviato=false,firmaProgrammi="",firmaElementi="";
+let secondiSessione=0,ultimoPoll=Date.now();
+function el(tag,testo,classe){const e=document.createElement(tag);if(testo!==undefined)e.textContent=testo;if(classe)e.className=classe;return e}
+function mostraErrore(m){const a=$("avviso");a.textContent=m||"";a.style.display=m?"block":"none"}
+async function chiama(percorso,metodo="GET",corpo=null){
+  const r=await fetch(percorso,{method:metodo,headers:{"X-SRE-Token":token,"Content-Type":"application/json"},body:metodo==="POST"?JSON.stringify(corpo||{}):undefined});
+  const dati=await r.json().catch(()=>({}));
+  if(!r.ok)throw new Error(dati.errore||"Qualcosa non ha funzionato. Riprova.");
   return dati;
 }
-
-function el(tag, testo, classe){
-  const elemento = document.createElement(tag);
-  if(testo !== undefined) elemento.textContent = testo;
-  if(classe) elemento.className = classe;
-  return elemento;
+async function esegui(percorso,corpo={}){
+  try{const dati=await chiama(percorso,"POST",corpo);aggiorna(dati);return dati}
+  catch(e){mostraErrore(e.message||"Azione non riuscita. S.R.E. resta aperta.");throw e}
 }
-
-function tabellaSistema(dati){
-  const dl = el("dl", undefined, "sistema");
-  for(const [chiave, valore] of Object.entries(dati.sistema)){
-    const riga = document.createElement("div");
-    riga.append(el("dt", chiave), el("dd", valore));
-    dl.append(riga);
+function testoSicuro(v,m=12000){return String(v??"").slice(0,m)}
+function impostaCmd(id,righe){
+  const cmd=$(id),inFondo=cmd.scrollHeight-cmd.scrollTop-cmd.clientHeight<40;
+  cmd.replaceChildren();
+  for(const riga of righe){const d=document.createElement("div");if(typeof riga==="string")d.textContent=riga;else{d.className=riga.classe||"";d.textContent=riga.testo}cmd.append(d)}
+  if(inFondo)cmd.scrollTop=cmd.scrollHeight;
+}
+function rischioCompito(c){
+  if(!c)return"";const t=`${c.titolo} ${c.descrizione}`.toLowerCase();
+  if(/screenshot|foto/.test(t))return"può catturare o inviare un’immagine dello schermo; controlla titolo e descrizione.";
+  if(/programma|apri/.test(t))return"può avviare il programma indicato, senza argomenti.";
+  if(/cartella|elenco|file/.test(t))return"può leggere nomi e informazioni della cartella indicata.";
+  if(/controllo|mouse|tastiera|finestr/.test(t))return"può agire sul PC secondo il piano descritto; STOP resta disponibile.";
+  if(/stato pc|sistema|memoria|disco/.test(t))return"legge e può inviare a Sara dati di sistema, memoria e disco.";
+  return"esegue solo l’azione descritta sopra; se non la riconosci, premi N.";
+}
+function aggiornaCmdControllo(dati){
+  const righe=["C:\\S.R.E.> CMD Controllo — azioni, errori e approvazioni",`Versione ${dati.versione||"0.9.17"} · ${dati.fermato?"STOP ATTIVO":"pronta"}`,""];
+  for(const riga of (dati.registro||[]).slice(-45)){
+    const classe=/errore|non riuscito|fermato|STOP/i.test(riga)?"rosso":/approv|completato|attiv/i.test(riga)?"bianco":"";
+    righe.push({testo:riga,classe});
   }
-  return dl;
+  if(dati.stato_controllo&&dati.stato_controllo.messaggio)righe.push("",{testo:`Stato: ${dati.stato_controllo.messaggio}`,classe:"ciano"});
+  if(dati.compito){
+    righe.push("",{testo:"APPROVAZIONE RICHIESTA",classe:"ambra"},dati.compito.titolo,dati.compito.descrizione,
+      `Origine: ${dati.compito.sorgente==="ponte"?"Telefono ponte Tailscale":(dati.compito.origine||"locale")}`,
+      `Rischio: ${rischioCompito(dati.compito)}`,
+      {testo:"Premi Y per approvare oppure N per negare.",classe:"ambra"},
+      "Nessuna risposta = nessuna azione.");
+  }else righe.push("","Nessuna approvazione in attesa.");
+  impostaCmd("cmdControllo",righe);
 }
-
-let bozzaComandoTesto = "";
-let bozzaPonteUrl = null;   // null = usa l'indirizzo salvato
-let bozzaPonteToken = "";
-let fotoSchermoScelta = false; // scelta Marco: il polling non deve perderla
-function contenutoCassetto(sezione, dati){
-  const box = document.createElement("div");
-  if(sezione === "pc"){
-    box.append(el("p", "Questi sono i dati veri letti ora da questo PC, in sola lettura.", "testo"),
-               tabellaSistema(dati));
-  }else if(sezione === "file"){
-    box.append(el("p", dati.cartella || "Nessuna cartella scelta.", "testo"));
-    const contenitore = el("div");
-    contenitore.style.overflow = "auto";
-    contenitore.style.maxHeight = "15cqw";
-    const tabella = document.createElement("table");
-    const testata = document.createElement("thead");
-    const rigaTestata = document.createElement("tr");
-    for(const nome of ["Nome","Tipo","Dimensione","Modificato"])
-      rigaTestata.append(el("th", nome));
-    testata.append(rigaTestata);
-    const corpo = document.createElement("tbody");
-    if(!dati.elementi.length){
-      const riga = document.createElement("tr");
-      const cella = el("td", "Nessun elenco ancora. Scegli una cartella dal pannello Compito e approva.");
-      cella.colSpan = 4;
-      riga.append(cella);
-      corpo.append(riga);
-    }else{
-      for(const elemento of dati.elementi){
-        const riga = document.createElement("tr");
-        for(const campo of ["nome","tipo","dimensione","modificato"])
-          riga.append(el("td", elemento[campo]));
-        corpo.append(riga);
-      }
-    }
-    tabella.append(testata, corpo);
-    contenitore.append(tabella);
-    box.append(contenitore);
-    if(dati.nota_elementi) box.append(el("p", dati.nota_elementi, "testo"));
-  }else if(sezione === "voce"){
-    box.className = "voce-box";
-    const stato = el("div", "", "voce-stato");
-    stato.id = "voceStato";
-    const trascrizione = el("div", ultimaTrascrizione || "Tocca «Parla ora» e di' un comando.", "trascrizione");
-    trascrizione.id = "voceTrascrizione";
-    stato.append(el("b", statoVoce), trascrizione);
-    if(statoVoceAscolto) stato.classList.add("ascolto");
-    const riga = el("div", undefined, "voce-riga");
-    const parla = el("button", statoVoceAscolto ? "● Sto ascoltando…" : "🎙 Parla ora");
-    parla.type = "button";
-    parla.id = "btnParla";
-    parla.disabled = statoVoceAscolto || !riconoscimentoSupportato;
-    parla.addEventListener("click", avviaAscolto);
-    const etichetta = document.createElement("label");
-    const interruttore = document.createElement("input");
-    interruttore.type = "checkbox";
-    interruttore.checked = risposteVocali;
-    interruttore.addEventListener("change", () => {
-      risposteVocali = interruttore.checked;
-      if(!risposteVocali && "speechSynthesis" in window) speechSynthesis.cancel();
-    });
-    etichetta.append(interruttore, document.createTextNode("Risposte vocali"));
-    riga.append(parla, etichetta);
-    const rigaTesto = el("div", undefined, "voce-riga");
-    const campo = document.createElement("input");
-    campo.id = "comandoTesto";
-    campo.placeholder = "Oppure scrivi: controlla il PC";
-    campo.value = bozzaComandoTesto;
-    campo.addEventListener("input", () => { bozzaComandoTesto = campo.value; });
-    campo.setAttribute("aria-label", "Comando scritto alternativo alla voce");
-    const invia = el("button", "Esegui comando scritto");
-    const inviaComando = () => {
-      const testo = campo.value.trim();
-      if(testo){ bozzaComandoTesto = ""; campo.value = ""; gestisciComando(testo); }
-    };
-    invia.addEventListener("click", inviaComando);
-    campo.addEventListener("keydown", evento => {
-      if(evento.key === "Enter") inviaComando();
-    });
-    rigaTesto.append(campo, invia);
-    box.append(
-      stato,
-      riga,
-      el("p", "Comandi: «controlla il PC», «scegli cartella», «apri Arduino», «attiva controllo completo», «disattiva controllo», «screenshot», «invia screenshot», «approva», «rifiuta», «stop», «riattiva». Ogni compito resta in attesa finché non dici o tocchi Approva; STOP è immediato.", "testo"),
-      el("p", "Privacy: il microfono si apre solo dopo il tuo clic e per una sola frase, mai in ascolto continuo. Il riconoscimento è Vosk italiano offline, sul Vapex; S.R.E. non registra e non salva audio. La voce di risposta è quella di Windows, non la voce Sara di Muse.", "testo"),
-      rigaTesto
-    );
-  }else if(sezione === "permessi"){
-    const lista = el("ul", undefined, "permessi");
-    for(const voce of [
-      "✓ Stato PC in sola lettura",
-      "✓ Elenco di una cartella scelta da te, solo dopo approvazione",
-      "✓ Sara può proporre stato PC, elenco cartella autorizzata, apertura programma consentito, screenshot o un piano di controllo completo; approvi tu qui, a clic o a voce",
-      "✓ Controllo completo 0.8.0: sessione temporanea a livelli attivata da te — finestre, mouse, tastiera e file nella cartella autorizzata",
-      "✓ Invii, cancellazioni, installazioni, pagamenti, password e UAC: conferma separata o mai al posto tuo",
-      "✓ Screenshot: anteprima locale e seconda approvazione separata prima dell'invio a Sara",
-      "✓ Aggiornamenti solo con clic Aggiorna, hash verificato, backup e rollback",
-      "✓ Aiutante locale solo con interruttore acceso, solo via Telefono ponte e senza Livello 3",
-      "✕ Nessun comando shell o argomento libero, nessun percorso libero",
-      "✕ File fuori dalla cartella autorizzata, sovrascritture silenziose e cancellazioni definitive",
-      "🎙 Microfono solo dopo il tuo clic, per una frase; il riconoscimento del browser può usare un servizio del browser"
-    ]) lista.append(el("li", voce));
-    box.append(lista);
-    const aiutante = dati.aiutante_locale || {};
-    const aiutanteBox = el("div", undefined, "voce-box aiutante-box");
-    const rigaAiutante = el("label", undefined, "aiutante-riga");
-    const interruttoreAiutante = document.createElement("input");
-    interruttoreAiutante.type = "checkbox";
-    interruttoreAiutante.id = "checkAiutanteLocale";
-    interruttoreAiutante.className = "interruttore-aiutante";
-    interruttoreAiutante.checked = Boolean(aiutante.acceso);
-    interruttoreAiutante.setAttribute("aria-label", "Interruttore Aiutante locale");
-    interruttoreAiutante.addEventListener("change", () =>
-      esegui("/api/imposta-aiutante-locale", {acceso: interruttoreAiutante.checked}));
-    const testoAiutante = el("span");
-    testoAiutante.append(el("span", "Aiutante locale", "aiutante-titolo"));
-    const statoAiutante = el("span", aiutante.in_corso
-      ? "Al lavoro sul Vapex"
-      : (aiutante.acceso
-        ? (dati.fermato ? "Acceso, ma bloccato da STOP" : "Acceso · pronto sul Vapex")
-        : "Spento · Sara non può assegnare compiti"), "aiutante-stato");
-    if(!aiutante.acceso) statoAiutante.classList.add("spento");
-    testoAiutante.append(statoAiutante);
-    testoAiutante.append(el("span",
-      "Sara può assegnare all’aiutante compiti semplici tramite il Telefono ponte. S.R.E. parla con Ollama solo dentro questo PC: nessun accesso da Internet, nessun controllo del computer e nessun Livello 3."));
-    rigaAiutante.append(interruttoreAiutante, testoAiutante);
-    aiutanteBox.append(rigaAiutante);
-    const ultimoAiutante = aiutante.ultimo_compito;
-    const datiAiutante = el("div", undefined, "aiutante-dati");
-    for(const [etichetta, valore] of [
-      ["Modello", aiutante.modello || "aiutante-sara"],
-      ["Modelli su", aiutante.modelli_su || "Disco D"],
-      ["Ultimo compito", ultimoAiutante
-        ? `${ultimoAiutante.stato || "—"} · ${ultimoAiutante.titolo || "Senza titolo"}${ultimoAiutante.quando ? " · " + ultimoAiutante.quando : ""}`
-        : "Nessuno"]
-    ]){
-      const cella = el("div");
-      cella.append(el("small", etichetta), el("b", valore));
-      datiAiutante.append(cella);
-    }
-    aiutanteBox.append(datiAiutante);
-    if(ultimoAiutante && ultimoAiutante.messaggio)
-      aiutanteBox.append(el("p", ultimoAiutante.messaggio, "testo"));
-    aiutanteBox.append(el("p",
-      "Percorso: Sara → Telefono ponte → S.R.E. → Ollama locale", "testo"));
-    aiutanteBox.append(el("p",
-      "Spegnendo l’interruttore, Sara non potrà più assegnare compiti all’aiutante. Il pulsante STOP blocca tutto subito.", "testo"));
-    const rigaDialogo = el("label", undefined, "dialogo-riga");
-    const interruttoreDialogo = document.createElement("input");
-    interruttoreDialogo.type = "checkbox";
-    interruttoreDialogo.id = "checkDialogoAiutante";
-    interruttoreDialogo.className = "interruttore-dialogo";
-    interruttoreDialogo.checked = aiutante.mostra_dialogo !== false;
-    interruttoreDialogo.setAttribute("aria-label", "Mostra finestra dialogo Aiutante locale");
-    interruttoreDialogo.addEventListener("change", () =>
-      esegui("/api/imposta-dialogo-aiutante", {mostra: interruttoreDialogo.checked}));
-    const testoDialogo = el("span");
-    testoDialogo.append(el("span", "Mostra finestra dialogo", "dialogo-titolo"));
-    testoDialogo.append(el("span",
-      "Quando Sara assegna un compito, si apre una finestra tipo CMD dove vedi la richiesta e la risposta dell’aiutante. Spegnila per i compiti privati: il compito funziona lo stesso, ma resta nascosto."));
-    rigaDialogo.append(interruttoreDialogo, testoDialogo);
-    aiutanteBox.append(rigaDialogo);
-    box.append(aiutanteBox);
-    const coll = dati.collegamento || {};
-    const sezione = el("div", undefined, "voce-box");
-    sezione.append(el("h2", "Collegamento a Sara"));
-    if(coll.accoppiato){
-      sezione.append(el("p", "✓ Collegata a Sara. I compiti arrivano qui e restano in attesa della tua approvazione.", "testo"));
-    }else if(coll.codice){
-      sezione.append(el("p", `Codice monouso da dire a Sara entro 10 minuti: ${coll.codice}`, "trascrizione"));
-    }else{
-      sezione.append(el("p", "Genera un codice monouso qui sul Vapex, poi dillo a Sara in chat. Nessun segreto lungo va in chat.", "testo"));
-      const genera = el("button", "Genera codice accoppiamento");
-      genera.addEventListener("click", () => esegui("/api/genera-codice"));
-      sezione.append(genera);
-    }
-    sezione.append(el("p", coll.cartella_autorizzata
-      ? `Cartella autorizzata per Sara: ${coll.cartella_autorizzata}`
-      : "Nessuna cartella autorizzata per Sara.", "testo"));
-    const scegli = el("button", "Scegli cartella autorizzata per Sara");
-    scegli.addEventListener("click", () => esegui("/api/autorizza-cartella"));
-    sezione.append(scegli);
-    if(coll.errore) sezione.append(el("p", coll.errore, "testo"));
-    box.append(sezione);
-    const ponte = dati.ponte || {};
-    const ponteBox = el("div", undefined, "voce-box");
-    ponteBox.append(el("h2", "Telefono ponte"));
-    ponteBox.append(el("p", "Seconda sorgente parallela a Cloudflare: i compiti dal telefono arrivano qui ogni pochi secondi e restano in attesa della tua approvazione; il risultato torna solo al telefono. STOP ferma anche il ponte. Il token resta salvato solo su questo PC e non viene mai mostrato.", "testo"));
-    ponteBox.append(el("p", ponte.configurato
-      ? `✓ Configurato${ponte.ultimo_controllo ? " · ultimo controllo " + ponte.ultimo_controllo : ""}.`
-      : "Non configurato: senza ponte resta solo Cloudflare.", "testo"));
-    if(ponte.errore) ponteBox.append(el("p", `⚠️ ${ponte.errore}`, "testo"));
-    const campoPonteUrl = document.createElement("input");
-    campoPonteUrl.id = "ponteUrl";
-    campoPonteUrl.type = "text";
-    campoPonteUrl.inputMode = "url";
-    campoPonteUrl.autocomplete = "off";
-    campoPonteUrl.placeholder = "Indirizzo ponte, es. 192.168.1.50:8765";
-    campoPonteUrl.value = bozzaPonteUrl !== null ? bozzaPonteUrl : (ponte.url || "");
-    campoPonteUrl.setAttribute("aria-label", "Indirizzo Telefono ponte");
-    campoPonteUrl.addEventListener("input", () => { bozzaPonteUrl = campoPonteUrl.value; });
-    const campoPonteToken = document.createElement("input");
-    campoPonteToken.id = "ponteToken";
-    campoPonteToken.type = "password";
-    campoPonteToken.autocomplete = "off";
-    campoPonteToken.placeholder = ponte.token_salvato
-      ? "Token già salvato: lascia vuoto per tenerlo" : "Token del ponte";
-    campoPonteToken.value = bozzaPonteToken;
-    campoPonteToken.setAttribute("aria-label", "Token Telefono ponte");
-    campoPonteToken.addEventListener("input", () => { bozzaPonteToken = campoPonteToken.value; });
-    const rigaPonteUrl = el("div", undefined, "voce-riga");
-    rigaPonteUrl.append(campoPonteUrl);
-    const rigaPonteToken = el("div", undefined, "voce-riga");
-    rigaPonteToken.append(campoPonteToken);
-    const rigaPonteBottoni = el("div", undefined, "voce-riga");
-    const salvaPonte = el("button", "Salva ponte");
-    salvaPonte.className = "approva";
-    salvaPonte.addEventListener("click", async () => {
-      const urlScritto = campoPonteUrl.value;
-      const tokenScritto = campoPonteToken.value;
-      bozzaPonteToken = "";  // mai tenere il token in pagina dopo il salvataggio
-      const esito = await esegui("/api/imposta-ponte",
-        {ponte_url: urlScritto, ponte_token: tokenScritto});
-      if(esito){
-        bozzaPonteUrl = null;
-        if(datiCorrenti) sostituisciCassetto(sezioneAperta, datiCorrenti);
-      }
-    });
-    const provaPonte = el("button", "Prova ponte");
-    provaPonte.addEventListener("click", () => esegui("/api/prova-ponte"));
-    rigaPonteBottoni.append(salvaPonte, provaPonte);
-    ponteBox.append(rigaPonteUrl, rigaPonteToken, rigaPonteBottoni,
-      el("p", "Salva prima, poi premi Prova ponte. Per scollegare il ponte: svuota l'indirizzo, lascia vuoto il token e premi Salva ponte.", "testo"));
-    box.append(ponteBox);
-    const programmiBox = el("div", undefined, "voce-box");
-    programmiBox.append(el("h2", "Programmi consentiti"));
-    programmiBox.append(el("p", "Solo programmi scelti da te qui. Sara può proporre solo questi, senza percorsi liberi o argomenti; l'avvio richiede sempre Approva.", "testo"));
-    const programmi = coll.programmi || [];
-    if(!programmi.length) programmiBox.append(el("p", "Nessun programma consentito ancora. Aggiungi per esempio Arduino, Chrome o Blocco note.", "testo"));
-    for(const programma of programmi){
-      const riga = el("div", undefined, "voce-riga");
-      riga.append(el("span", programma.nome));
-      const apri = el("button", "Proponi apertura");
-      apri.addEventListener("click", () => esegui("/api/proponi-programma", {programma_id: programma.id}));
-      const rimuovi = el("button", "Rimuovi");
-      rimuovi.addEventListener("click", () => esegui("/api/rimuovi-programma", {programma_id: programma.id}));
-      riga.append(apri, rimuovi); programmiBox.append(riga);
-    }
-    const aggiungi = el("button", "Aggiungi programma consentito");
-    aggiungi.addEventListener("click", () => esegui("/api/aggiungi-programma"));
-    programmiBox.append(aggiungi);
-    box.append(programmiBox);
-    const tastoBox = el("div", undefined, "voce-box");
-    tastoBox.append(el("h2", "Tasto globale push-to-talk"));
-    const tg = dati.tasto_globale || {};
-    tastoBox.append(el("p", tg.errore ? `⚠️ ${tg.errore}` :
-      `Premi ${tg.etichetta || "Ctrl+Alt+S"} da qualsiasi app per parlare con S.R.E.; premilo di nuovo per interrompere l'ascolto. Indicatore ambrato visibile mentre ascolto.`, "testo"));
-    const rigaTasto = el("div", undefined, "voce-riga");
-    for(const combo of ["ctrl+alt+s","ctrl+alt+spazio","ctrl+shift+s","ctrl+alt+v"]){
-      const bottone = el("button", combo.replace("ctrl","Ctrl").replace("alt","Alt").replace("shift","Shift").replace("spazio","Spazio").replace(/\+([a-z])$/,(m,c)=>"+"+c.toUpperCase()));
-      if(tg.combinazione === combo) bottone.className = "approva";
-      bottone.addEventListener("click", () => esegui("/api/imposta-tasto-globale", {combinazione: combo}));
-      rigaTasto.append(bottone);
-    }
-    const registra = el("button", "Registra combinazione…");
-    registra.addEventListener("click", () => {
-      registra.textContent = "Premi ora la combinazione…";
-      const ascoltaTasti = evento => {
-        evento.preventDefault();
-        const tasto = evento.key === " " ? "spazio" : evento.key.toLowerCase();
-        if(["control","alt","shift","meta"].includes(tasto)) return;
-        document.removeEventListener("keydown", ascoltaTasti, true);
-        const parti = [];
-        if(evento.ctrlKey) parti.push("ctrl");
-        if(evento.altKey) parti.push("alt");
-        if(evento.shiftKey) parti.push("shift");
-        if(evento.metaKey) parti.push("win");
-        parti.push(tasto);
-        esegui("/api/imposta-tasto-globale", {combinazione: parti.join("+")});
-      };
-      document.addEventListener("keydown", ascoltaTasti, true);
-    });
-    rigaTasto.append(registra);
-    tastoBox.append(rigaTasto);
-    box.append(tastoBox);
-    const ctrlBox = el("div", undefined, "voce-box");
-    ctrlBox.append(el("h2", "Controllo completo Sara"));
-    const ctrl = dati.controllo || {};
-    if(ctrl.attiva){
-      ctrlBox.append(el("p", `🟢 Sessione attiva: livello ${ctrl.livello} · ${ctrl.minuti_restanti} minuti restanti · foto schermo per Sara ${ctrl.foto_schermo_sara ? "autorizzate via Telefono ponte" : "no"}${ctrl.in_corso ? " · Sara sta lavorando ora" : ""}. STOP revoca subito.${ctrl.livello === 3 ? " Mini Sara è in primo piano col fumetto in tempo reale: trascinala dove vuoi, clic su di lei per riaprire S.R.E." : ""}`, "testo"));
-      const chiudiCtrl = el("button", "Chiudi sessione controllo");
-      chiudiCtrl.className = "rifiuta";
-      chiudiCtrl.addEventListener("click", () => esegui("/api/chiudi-sessione-controllo"));
-      ctrlBox.append(chiudiCtrl);
-    }else{
-      ctrlBox.append(el("p", "Spento. Attiva una sessione temporanea: Sara potrà aprire/chiudere/spostare finestre, cliccare e scrivere nelle app e lavorare sui file della cartella autorizzata. Col Livello 3 S.R.E. si riduce a icona e appare Mini Sara vera a corpo intero, sempre in primo piano, col fumetto che racconta in tempo reale cosa sta facendo. Invii, cancellazioni, installazioni e pagamenti chiedono sempre conferma separata; password, codici e UAC mai al posto tuo.", "testo"));
-      const rigaFoto = el("label", undefined, "riga-foto");
-      const checkFoto = document.createElement("input");
-      checkFoto.type = "checkbox"; checkFoto.id = "checkFotoSchermo";
-      checkFoto.className = "interruttore-foto";
-      checkFoto.checked = fotoSchermoScelta;
-      checkFoto.setAttribute("aria-label", "Autorizza foto schermo per Sara, solo Livello 3");
-      checkFoto.addEventListener("change", () => { fotoSchermoScelta = checkFoto.checked; });
-      rigaFoto.append(checkFoto, el("span", "📷 Foto schermo per Sara — solo Livello 3: Sara vede lo schermo prima e dopo ogni piano, le foto passano dal telefono via Tailscale (mai Cloudflare) e vengono cancellate subito dopo la lettura. STOP le revoca all'istante."));
-      ctrlBox.append(rigaFoto);
-      const rigaCtrl = el("div", undefined, "voce-riga");
-      for(const [livello, minuti, etichetta] of [[1,15,"Livello 1 · finestre · 15 min"],[2,15,"Livello 2 · + mouse/tastiera · 15 min"],[3,15,"Livello 3 completo · 15 min"],[3,60,"Livello 3 completo · 60 min"]]){
-        const bottone = el("button", etichetta);
-        if(livello === 3) bottone.className = "approva";
-        bottone.addEventListener("click", () => { const foto = livello === 3 && fotoSchermoScelta; esegui("/api/avvia-sessione-controllo", {livello, minuti, screenshot_verifica: foto, foto_schermo_sara: foto}); });
-        rigaCtrl.append(bottone);
-      }
-      ctrlBox.append(rigaCtrl);
-    }
-    if(ctrl.ultimo_piano && ctrl.ultimo_piano.stato && ctrl.ultimo_piano.stato !== "nessuno")
-      ctrlBox.append(el("p", `Ultimo piano: ${ctrl.ultimo_piano.stato}${ctrl.ultimo_piano.messaggio ? " — " + ctrl.ultimo_piano.messaggio : ""}`, "testo"));
-    const annullaFile = el("button", "Annulla ultima operazione file");
-    annullaFile.addEventListener("click", () => esegui("/api/annulla-operazione-file"));
-    ctrlBox.append(annullaFile);
-    box.append(ctrlBox);
-    const shotBox = el("div", undefined, "voce-box");
-    shotBox.append(el("h2", "Screenshot"));
-    if(dati.screenshot){
-      shotBox.append(el("p", `Anteprima locale ${dati.screenshot.larghezza}×${dati.screenshot.altezza}. Controllala: non è stata inviata.`, "testo"));
-      const img = document.createElement("img");
-      img.src = `/api/screenshot-anteprima?token=${encodeURIComponent(token)}&t=${Date.now()}`;
-      img.alt = "Anteprima screenshot locale"; img.style.maxWidth = "100%"; img.style.borderRadius = ".8cqw";
-      shotBox.append(img);
-      const riga = el("div", undefined, "voce-riga");
-      const invia = el("button", "Invia screenshot a Sara");
-      invia.className = "approva";
-      invia.addEventListener("click", () => esegui("/api/invia-screenshot"));
-      riga.append(invia);
-      const scarta = el("button", "Scarta screenshot");
-      scarta.addEventListener("click", () => esegui("/api/scarta-screenshot"));
-      riga.append(scarta); shotBox.append(riga);
-    }else{
-      shotBox.append(el("p", "Cattura solo dopo Approva, anteprima solo locale. L'invio a Sara richiede sempre una seconda approvazione separata.", "testo"));
-      const proponiShot = el("button", "Proponi screenshot");
-      proponiShot.addEventListener("click", () => esegui("/api/proponi-screenshot"));
-      shotBox.append(proponiShot);
-    }
-    box.append(shotBox);
-    const upd = dati.aggiornamento || {};
-    const prog = upd.progresso || {};
-    const updBox = el("div", undefined, "voce-box");
-    updBox.append(el("h2", "Aggiornamenti S.R.E."));
-    const fasi = [["controllo","1 Controllo"],["download","2 Download"],
-                  ["verifica","3 Verifica"],["installazione","4 Installazione"],
-                  ["riavvio","5 Riavvio"]];
-    const indiceFase = fasi.findIndex(([nome]) => nome === prog.fase);
-    if(prog.fase && prog.fase !== "nessuna"){
-      const rigaFasi = el("div", undefined, "fasi-aggiornamento");
-      fasi.forEach(([nome, etichetta], i) => {
-        const voce = el("span", (i < indiceFase ? "✓ " : "") + etichetta);
-        if(prog.fase === "errore"){ if(i < 2) voce.className = "fatta"; }
-        else if(i < indiceFase) voce.className = "fatta";
-        else if(i === indiceFase) voce.className = "attiva";
-        rigaFasi.append(voce);
-      });
-      updBox.append(rigaFasi);
-      const barra = el("div", undefined, "barra-aggiornamento");
-      const riempimento = document.createElement("div");
-      const percentuale = prog.fase === "errore" ? 0
-        : (typeof prog.percentuale === "number" ? prog.percentuale
-           : [5, 50, 92, 97, 100][Math.max(indiceFase, 0)]);
-      riempimento.style.width = percentuale + "%";
-      barra.append(riempimento); updBox.append(barra);
-      updBox.append(el("p",
-        (prog.messaggio || "") +
-        (prog.fase === "download" && typeof prog.percentuale === "number"
-          ? ` (${prog.percentuale}%)` : ""), "testo"));
-      if(prog.fase === "errore"){
-        const riprova = el("button", "Riprova aggiornamento");
-        riprova.className = "approva";
-        riprova.addEventListener("click", () => esegui("/api/aggiorna"));
-        updBox.append(riprova);
-      }
-    }
-    if(!upd.installata){
-      updBox.append(el("p", "Installazione non rilevata: usa SRE-Setup.exe una sola volta. Poi icona desktop, niente ZIP, niente BAT, niente browser.", "testo"));
-    }else if(prog.fase && !["nessuna","errore"].includes(prog.fase)){
-      updBox.append(el("p", "Aggiornamento in corso: S.R.E. si chiuderà e si riaprirà da sola. Non riaprirla manualmente per 2 minuti.", "testo"));
-    }else if(upd.pronto_riavvio){
-      updBox.append(el("p", "Aggiornamento o rollback pronto. Riavvia S.R.E. per usarlo; la versione precedente resta salvata.", "testo"));
-      const riavvia = el("button", "Riavvia S.R.E. ora");
-      riavvia.addEventListener("click", () => esegui("/api/riavvia"));
-      updBox.append(riavvia);
-    }else if(upd.disponibile){
-      updBox.append(el("p", `Disponibile S.R.E. ${upd.versione}. ${upd.note || ""} Nessun aggiornamento silenzioso: parte solo con il tuo clic e l'hash SHA-256 viene verificato. Vedrai barra di avanzamento e conferma finale.`, "testo"));
-      const aggiorna = el("button", `Aggiorna a ${upd.versione}`);
-      aggiorna.className = "approva";
-      aggiorna.addEventListener("click", () => esegui("/api/aggiorna"));
-      updBox.append(aggiorna);
-    }else{
-      updBox.append(el("p", upd.errore || "Nessun aggiornamento disponibile. Controllo automatico solo del manifest, mai installazione silenziosa.", "testo"));
-    }
-    const rigaUpd = el("div", undefined, "voce-riga");
-    const controlla = el("button", "Controlla aggiornamenti");
-    controlla.addEventListener("click", () => esegui("/api/controlla-aggiornamenti"));
-    const rollback = el("button", "Torna alla versione precedente");
-    rollback.addEventListener("click", () => esegui("/api/rollback"));
-    rigaUpd.append(controlla, rollback); updBox.append(rigaUpd);
-    box.append(updBox);
-  }else if(sezione === "registro"){
-    const registro = el("div", dati.registro.join("\n"), "registro");
-    box.append(registro);
-    requestAnimationFrame(() => registro.scrollTop = registro.scrollHeight);
+function aggiornaCmdAi(dati){
+  const a=dati.aiutante_locale||{},d=dati.dialogo_aiutante||{},s=a.squadra_locale||{};
+  const righe=["C:\\S.R.E.> CMD Sara ↔ IA locali",
+    `Aiutante: ${a.acceso?"acceso":"spento"} · Ollama solo 127.0.0.1`,
+    `Skill: ${s.skill_totali||37} disponibili · massimo ${s.skill_massimo||3} per compito`,
+    `Graphify: ${s.graphify_progetto||"S.R.E."} · ${s.graphify_nodi||0} nodi · ${s.graphify_collegamenti||0} collegamenti`,""];
+  if(!a.mostra_dialogo)righe.push({testo:"Dialogo nascosto da Marco per privacy.",classe:"ambra"});
+  else if(!d||d.stato==="nessuno"||!d.seq)righe.push("Nessun compito aiutante in questa sessione.","Sara può scegliere profilo veloce 8B oppure profondo 12–14B.");
+  else{
+    righe.push({testo:`Sara assegna: ${d.titolo||"Compito aiutante"}`,classe:"bianco"},`Profilo: ${d.profilo||"veloce"} · Modello: ${d.modello||"aiutante-sara"}`);
+    const skill=Array.isArray(d.skill)?d.skill:[];
+    righe.push("Skill selezionate: "+(skill.length?skill.map(v=>v.titolo||v.id).join(", "):"nessuna specifica"));
+    const g=d.graphify||{},file=Array.isArray(g.file)?g.file:[],nodi=Array.isArray(g.nodi)?g.nodi:[];
+    righe.push(`Pacchetto Graphify: ${nodi.length} nodi pertinenti`+(file.length?` · file: ${file.join(", ")}`:""));
+    if(d.prompt)righe.push("",{testo:"Richiesta di Sara:",classe:"ciano"},testoSicuro(d.prompt));
+    if(d.stato==="pensando")righe.push("",{testo:"Aiutante sta pensando…",classe:"ambra"});
+    if(d.risposta)righe.push("",{testo:"Aiutante risponde:",classe:"ciano"},testoSicuro(d.risposta));
+    if(d.messaggio)righe.push("",{testo:d.messaggio,classe:d.stato==="completato"?"bianco":"rosso"});
+    const v=d.verifica||{};if(v.messaggio)righe.push("",{testo:`Verifica: ${v.messaggio}`,classe:"ambra"});
+    if(d.stato==="completato")righe.push("Compito completato. Risultato inviato a Sara.");
   }
-  return box;
+  impostaCmd("cmdAiLocali",righe);
 }
-
-const titoliSezione = {
-  pc: "Stato PC · dati veri",
-  file: "File · sola lettura",
-  voce: "Voce · push-to-talk",
-  permessi: "Permessi e aggiornamenti",
-  registro: "Registro attività"
-};
-const nomiBreviSezione = {
-  pc: "Stato PC", file: "File", voce: "Voce",
-  permessi: "Permessi e aggiornamenti", registro: "Registro attività"
-};
-
-function sostituisciCassetto(sezione, dati){
-  const attivo = document.activeElement;
-  if(attivo && ["comandoTesto", "ponteUrl", "ponteToken"].includes(attivo.id)){
-    // Marco sta scrivendo: il polling stato non deve ricreare l'input,
-    // altrimenti testo, focus e cursore si perdono.
-    if(attivo.id === "comandoTesto") bozzaComandoTesto = attivo.value;
-    if(attivo.id === "ponteUrl") bozzaPonteUrl = attivo.value;
-    if(attivo.id === "ponteToken") bozzaPonteToken = attivo.value;
-    return;
+function aggiornaSistema(dati){
+  const dl=$("sistema");dl.replaceChildren();
+  for(const [k,v] of Object.entries(dati.sistema||{})){const r=document.createElement("div");r.append(el("dt",k),el("dd",String(v)));dl.append(r)}
+  const m=dati.metriche||{},cpu=m.cpu_percento==null?"—":`${Math.round(m.cpu_percento)}%`;
+  $("metricheDettaglio").textContent=`CPU VAPEX ${cpu} · RAM ${m.ram_testo||"—"} · Disco libero ${m.disco_libero||"—"}.`;
+}
+function aggiornaProgrammi(dati){
+  const programmi=(dati.collegamento&&dati.collegamento.programmi)||[],firma=JSON.stringify(programmi);
+  if(firma===firmaProgrammi)return;firmaProgrammi=firma;
+  const lista=$("listaProgrammi");lista.replaceChildren();
+  if(!programmi.length){lista.append(el("p","Nessun programma consentito ancora.","aiuto"));return}
+  for(const p of programmi){
+    const riga=el("div",undefined,"programma"),nome=el("span",p.nome);
+    const apri=el("button","Proponi apertura");apri.type="button";apri.disabled=Boolean(dati.fermato||dati.compito);
+    apri.addEventListener("click",()=>esegui("/api/proponi-programma",{programma_id:p.id}).catch(()=>{}));
+    const rimuovi=el("button","Rimuovi");rimuovi.type="button";
+    rimuovi.addEventListener("click",()=>esegui("/api/rimuovi-programma",{programma_id:p.id}).catch(()=>{}));
+    riga.append(nome,apri,rimuovi);lista.append(riga);
   }
-  const campoVecchio = $("comandoTesto");
-  if(campoVecchio) bozzaComandoTesto = campoVecchio.value;
-  const campoPonteUrlVecchio = $("ponteUrl");
-  if(campoPonteUrlVecchio) bozzaPonteUrl = campoPonteUrlVecchio.value;
-  const campoPonteTokenVecchio = $("ponteToken");
-  if(campoPonteTokenVecchio) bozzaPonteToken = campoPonteTokenVecchio.value;
-  const checkFotoVecchio = $("checkFotoSchermo");
-  if(checkFotoVecchio) fotoSchermoScelta = checkFotoVecchio.checked;
-  $("cassettoContenuto").replaceChildren(contenutoCassetto(sezione, dati));
 }
-
-function apriSezione(sezione){
-  sezioneAperta = sezione;
-  document.querySelectorAll(".modulo, .sidebar button").forEach(bottone =>
-    bottone.classList.toggle("attiva", bottone.dataset.apri === sezione));
-  if(sezione === "mappa" || sezione === "compito"){
-    $("cassetto").classList.remove("aperto");
-    if(sezione === "compito") $("btnApprova").focus({preventScroll:true});
-    return;
+function aggiornaElementi(dati){
+  const firma=JSON.stringify([dati.cartella,dati.elementi,dati.nota_elementi]);
+  if(firma===firmaElementi)return;firmaElementi=firma;
+  $("cartellaDettaglio").textContent=dati.cartella||"Nessuna cartella scelta.";
+  $("notaElementi").textContent=dati.nota_elementi||"";
+  const corpo=$("tabellaElementi");corpo.replaceChildren();
+  if(!(dati.elementi||[]).length){
+    const r=document.createElement("tr"),c=el("td","Nessun elenco ancora. Scegli una cartella e approva con Y.");c.colSpan=4;r.append(c);corpo.append(r);return;
   }
-  $("cassettoTitolo").textContent = titoliSezione[sezione] || "Dettagli";
-  $("breadcrumbSezione").textContent = nomiBreviSezione[sezione] || "Dettagli";
-  if(datiCorrenti) sostituisciCassetto(sezione, datiCorrenti);
-  $("cassetto").classList.add("aperto");
+  for(const e of dati.elementi){const r=document.createElement("tr");for(const campo of ["nome","tipo","dimensione","modificato"])r.append(el("td",String(e[campo]??"")));corpo.append(r)}
 }
-
-let riavvioAggiornamentoInviato = false;
+function formattaTimer(secondi){return `${String(Math.floor(secondi/60)).padStart(2,"0")}:${String(secondi%60).padStart(2,"0")}`}
 function aggiorna(dati){
-  datiCorrenti = dati;
-  if(dati.controllo && dati.controllo.attiva) fotoSchermoScelta = false;
-  const updDati = dati.aggiornamento || {};
-  const progDati = updDati.progresso || {};
-  const banner = $("bannerAggiornamento");
-  if(updDati.esito){
-    $("bannerAggiornamentoTesto").textContent =
-      (updDati.esito.successo ? "✅ " : "⚠️ ") + updDati.esito.messaggio;
-    banner.classList.toggle("errore", !updDati.esito.successo);
-    banner.style.display = "flex";
+  datiCorrenti=dati;ultimoPoll=Date.now();mostraErrore("");
+  $("versione").textContent=dati.versione||"0.9.17";
+  $("statoGenerale").classList.toggle("fermata",Boolean(dati.fermato));
+  $("statoTesto").textContent=dati.fermato?"Fermata con STOP":"Pronta · locale e privata";
+  $("statoDettaglio").textContent=dati.compito?"Un’approvazione aspetta Y oppure N nel CMD Controllo.":(dati.fermato?"Premi Riattiva quando vuoi ripartire.":"Nessuna azione in attesa.");
+  const ponte=dati.ponte||{};
+  $("ponteStato").textContent=ponte.configurato?(ponte.errore?"Errore":"Configurato"):"Non configurato";
+  $("ponteDettaglio").textContent=ponte.errore?ponte.errore:(ponte.configurato?`Telefono ponte attivo${ponte.ultimo_controllo?" · ultimo controllo "+ponte.ultimo_controllo:""}.`:"Senza ponte resta solo Cloudflare.");
+  $("ponteConfigDettaglio").textContent=ponte.configurato?"✓ Configurato. Token salvato solo su questo PC.":"Non configurato: senza ponte resta solo Cloudflare.";
+  if(document.activeElement!==$("ponteUrl")&&!$("ponteUrl").dataset.modificato)$("ponteUrl").value=ponte.url||"";
+  const a=dati.aiutante_locale||{},profili=a.profili||{};
+  $("ollamaStato").textContent=a.in_corso?"Al lavoro":(a.acceso?"Acceso":"Spento");
+  $("ollamaDettaglio").textContent=`Veloce ${(profili.veloce||{}).modello||"aiutante-sara"} · Profondo ${(profili.profondo||{}).modello||"aiutante-sara-profondo"}`;
+  $("checkAiutanteLocale").checked=Boolean(a.acceso);
+  $("aiutanteStatoDettaglio").textContent=a.in_corso?"Al lavoro ora sul Vapex.":(a.acceso?"Acceso · pronto sul Vapex.":"Spento · Sara non può assegnare compiti.");
+  $("modelloVeloce").textContent=(profili.veloce||{}).modello||"aiutante-sara";
+  $("modelloProfondoValore").textContent=(profili.profondo||{}).modello||"aiutante-sara-profondo";
+  if(document.activeElement!==$("modelloProfondoAiutante")&&!$("modelloProfondoAiutante").dataset.modificato)$("modelloProfondoAiutante").value=(profili.profondo||{}).modello||"aiutante-sara-profondo";
+  $("checkDialogoAiutante").checked=a.mostra_dialogo!==false;
+  const s=a.squadra_locale||{};
+  $("skillGraphifyValore").textContent=`${s.skill_totali||37} skill`;
+  $("skillGraphifyDettaglio").textContent=`Massimo ${s.skill_massimo||3} per compito · Graphify ${s.graphify_nodi||0} nodi.`;
+  $("squadraDettaglio").textContent=`${s.skill_totali||37} skill disponibili, massimo ${s.skill_massimo||3} per compito. Graphify ${s.graphify_progetto||"S.R.E."}: ${s.graphify_nodi||0} nodi, solo pertinenti e senza segreti.`;
+  const ultimo=a.ultimo_compito;
+  $("ultimoAiutante").textContent=ultimo?`Ultimo compito: ${ultimo.titolo} · ${ultimo.stato} · ${ultimo.profilo}/${ultimo.modello}${ultimo.messaggio?" · "+ultimo.messaggio:""}`:"Ultimo compito: nessuno.";
+  const c=dati.controllo||{};
+  if(c.attiva){
+    secondiSessione=Math.max(0,Math.round((c.minuti_restanti||0)*60));fotoSchermoScelta=false;
+    $("checkFotoSchermo").checked=Boolean(c.foto_schermo_sara);
+    $("livelloStato").textContent=`Livello ${c.livello} attivo`;
+    $("livelloDettaglio").textContent=`${formattaTimer(secondiSessione)} restanti · foto schermo ${c.foto_schermo_sara?"autorizzate via Ponte":"no"}${c.in_corso?" · Sara sta lavorando":""}.`;
+    $("controlloDettaglio").textContent=`Sessione attiva: livello ${c.livello}, ${formattaTimer(secondiSessione)} restanti. STOP revoca subito.`;
   }else{
-    banner.style.display = "none";
+    secondiSessione=0;$("checkFotoSchermo").checked=fotoSchermoScelta;
+    $("livelloStato").textContent="Spento";$("livelloDettaglio").textContent="Nessuna sessione controllo attiva.";
+    $("controlloDettaglio").textContent="Spento. Attiva una sessione temporanea solo quando vuoi. STOP revoca subito.";
   }
-  if(progDati.fase === "riavvio" && !riavvioAggiornamentoInviato){
-    riavvioAggiornamentoInviato = true;
-    setTimeout(() => esegui("/api/riavvia"), 1200);
+  const piano=c.ultimo_piano||{};
+  $("ultimoPiano").textContent="Ultimo piano: "+(piano.stato==="in corso"?`azione ${piano.azione}/${piano.totale} · ${piano.tipo}`:piano.stato==="completato"?`completato, ${piano.azioni} azioni`:piano.messaggio?`${piano.stato}: ${piano.messaggio}`:"nessuno.");
+  const tasto=dati.tasto_globale||{};
+  $("voceStato").textContent=tasto.etichetta||"Ctrl+Alt+S";
+  $("voceDettaglio").textContent=tasto.errore||"Push-to-talk offline in italiano.";
+  $("tastoDettaglio").textContent=tasto.errore?`⚠️ ${tasto.errore}`:`Premi ${tasto.etichetta||"Ctrl+Alt+S"} da qualsiasi app per parlare con S.R.E.; premilo di nuovo per interrompere l’ascolto.`;
+  $("indicatoreAscolto").style.display=(tasto.ascolto_attivo||statoVoceAscolto)?"block":"none";
+  if(tasto.richiesta_ascolto_id&&tasto.richiesta_ascolto_id!==ultimaRichiestaAscolto){
+    ultimaRichiestaAscolto=tasto.richiesta_ascolto_id;
+    if(!statoVoceAscolto)setTimeout(()=>avviaAscolto().catch(()=>{}),50);
   }
-  mostraErrore("");
-  const tgDati = dati.tasto_globale || {};
-  const inAscolto = Boolean(tgDati.ascolto_attivo) || statoVoceAscolto;
-  $("indicatoreAscolto").style.display = inAscolto ? "flex" : "none";
-  if(tgDati.richiesta_ascolto_id && tgDati.richiesta_ascolto_id !== ultimaRichiestaAscolto){
-    ultimaRichiestaAscolto = tgDati.richiesta_ascolto_id;
-    if(!statoVoceAscolto) setTimeout(avviaAscolto, 50);
-  }
-  $("versione").textContent = dati.versione;
-  $("versioneLato").textContent = dati.versione;
-  $("stato").classList.toggle("fermata", dati.fermato);
-  $("statoTesto").textContent = dati.fermato ? "Fermata con STOP" : "Locale · 100% privato";
   const coll=dati.collegamento||{};
-  const ponteDati=dati.ponte||{};
-  $("connSara").textContent = coll.accoppiato ? "Collegata"
-    : (ponteDati.configurato ? "Telefono ponte"
-    : (coll.codice ? "Codice da confermare" : "Non collegata"));
-  $("cloudTesto").textContent = coll.accoppiato ? "Sara collegata"
-    : (ponteDati.configurato ? "Telefono ponte attivo" : "Sara non collegata");
-  $("connCompito").textContent = dati.compito ? "1 da valutare" : "Nessuno";
-  $("compitoTitolo").textContent = dati.compito ? dati.compito.titolo : "Nessun compito in attesa";
-  $("compitoDescrizione").textContent = dati.compito
-    ? dati.compito.descrizione + (dati.compito.sorgente === "ponte"
-        ? "\n📱 Arrivato dal Telefono ponte." : "")
-    : (dati.fermato
-        ? "Agente fermato. Premi “Riattiva manualmente” per continuare."
-        : (dati.aggiornamento && dati.aggiornamento.disponibile
-            ? `Aggiornamento S.R.E. ${dati.aggiornamento.versione} disponibile: apri Permessi e premi Aggiorna solo se vuoi.`
-            : "Scegli un'azione consentita: S.R.E. la proporrà e aspetterà la tua approvazione."));
-  $("sistema").replaceChildren(...tabellaSistema(dati).children);
-  $("ultimoEvento").textContent = dati.registro.length
-    ? dati.registro[dati.registro.length - 1] : "Nessun evento registrato.";
-
-
-  // HUD 0.9.5: barra inferiore e pannelli con dati veri.
-  const met = dati.metriche || {};
-  const impostaAnello = (idAnello, idPerc, valore) => {
-    const anello = $(idAnello);
-    if(anello) anello.style.setProperty("--val", Math.max(0, Math.min(100, valore || 0)));
-    const perc = $(idPerc);
-    if(perc) perc.textContent = (valore === null || valore === undefined) ? "—" : Math.round(valore) + "%";
-  };
-  impostaAnello("anelloCpu", "cpuPerc", met.cpu_percento);
-  impostaAnello("anelloRam", "ramPerc", met.ram_percento);
-  impostaAnello("anelloDisco", "discoPerc", met.disco_percento_usato);
-  if($("cpuValore")) $("cpuValore").textContent =
-    (met.cpu_percento === null || met.cpu_percento === undefined) ? "—" : Math.round(met.cpu_percento) + "%";
-  if($("ramValore")) $("ramValore").textContent = met.ram_testo || "—";
-  if($("discoValore")) $("discoValore").textContent = met.disco_libero || "—";
-  const ponteConnesso = Boolean(ponteDati.configurato && !ponteDati.errore);
-  if($("ponteFondo")) $("ponteFondo").textContent = ponteDati.configurato
-    ? (ponteDati.errore ? "Errore" : "Connesso") : "Non configurato";
-  if($("etiPonte")) $("etiPonte").textContent = ponteConnesso ? "CONNESSO" : (ponteDati.configurato ? "ERRORE" : "SPENTO");
-  if($("etiPc") && dati.sistema && dati.sistema.Computer)
-    $("etiPc").textContent = String(dati.sistema.Computer).toUpperCase();
-  if($("etiPermessi")) $("etiPermessi").textContent = dati.compito ? "1 IN ATTESA" : "PROTETTI";
-  if($("badgePermessi")) $("badgePermessi").classList.toggle("visibile", Boolean(dati.compito));
-  if($("metaOrigine")) $("metaOrigine").textContent = dati.compito
-    ? (dati.compito.sorgente === "ponte" ? "Telefono ponte" : (dati.compito.origine || "Sara")) : "—";
-  if($("nucleoStato")) $("nucleoStato").textContent = dati.fermato ? "Fermato" : "Online";
-  if($("collegamentoStato")) $("collegamentoStato").textContent =
-    (coll.accoppiato || ponteConnesso) ? "Stabile" : "Locale";
-  if($("sottotitoloSara")) $("sottotitoloSara").textContent = dati.fermato
-    ? "STOP attivo. Premi Riattiva quando vuoi ripartire, Marco."
-    : (dati.compito ? "Un compito aspetta la tua approvazione, Marco."
-                    : "Sara è pronta. Dimmi pure cosa facciamo, Marco.");
-  const listaAttivita = $("attivitaRecente");
-  if(listaAttivita){
-    listaAttivita.replaceChildren();
-    const righe = (dati.registro || []).slice(-4).reverse();
-    if(!righe.length){
-      const li = document.createElement("li");
-      li.textContent = "Nessuna attività registrata ancora.";
-      listaAttivita.append(li);
-    }
-    for(const riga of righe){
-      const li = document.createElement("li");
-      const punto = el("span", "●", "punto");
-      const testoRiga = el("span", riga);
-      li.append(punto, testoRiga);
-      listaAttivita.append(li);
-    }
+  $("collegamentoDettaglio").textContent=coll.accoppiato?"✓ Collegata a Sara. I compiti restano in attesa della tua approvazione.":(coll.codice?`Codice accoppiamento da confermare: ${coll.codice}`:"Non accoppiata tramite Cloudflare; il Telefono ponte resta indipendente.");
+  $("cartellaAutorizzata").textContent=`Cartella autorizzata: ${coll.cartella_autorizzata||"nessuna"}.`;
+  $("approvazioneBox").hidden=!dati.compito;
+  if(dati.compito){
+    $("compitoTitolo").textContent=dati.compito.titolo;
+    $("compitoDescrizione").textContent=dati.compito.descrizione+(dati.compito.sorgente==="ponte"?"\nArrivato dal Telefono ponte Tailscale.":"");
+    $("compitoRischio").textContent=rischioCompito(dati.compito);
   }
-  const azioniBloccate = dati.fermato || Boolean(dati.compito);
-  $("btnStato").disabled = azioniBloccate;
-  $("btnCartella").disabled = azioniBloccate;
-  $("btnScreenshot").disabled = azioniBloccate;
-  $("btnApprova").disabled = !dati.compito || dati.fermato;
-  $("btnRifiuta").disabled = !dati.compito;
-  $("btnRiattiva").disabled = !dati.fermato;
-
-  const shot = dati.screenshot;
-  const chiaveShot = shot ? `${shot.creato_il}-${shot.byte}` : "";
-  if(shot && chiaveShot !== screenshotMostrato){
-    screenshotMostrato = chiaveShot;
-    $("anteprimaShotImg").src = `/api/screenshot-anteprima?token=${encodeURIComponent(token)}&t=${Date.now()}`;
-    $("anteprimaShotTesto").textContent = `Anteprima locale ${shot.larghezza}×${shot.altezza}. Controllala: non è stata inviata.`;
-    $("btnInviaShot").style.display = "";
+  $("btnApprovaY").disabled=!dati.compito||Boolean(dati.fermato);
+  $("btnRifiutaN").disabled=!dati.compito;
+  const bloccate=Boolean(dati.fermato||dati.compito);
+  $("btnStato").disabled=bloccate;$("btnCartella").disabled=bloccate;$("btnScreenshot").disabled=bloccate;
+  $("btnRiattiva").disabled=!dati.fermato;$("btnChiudiSessione").disabled=!c.attiva;
+  document.querySelectorAll("[data-livello]").forEach(b=>{b.disabled=Boolean(dati.fermato||c.attiva)});
+  aggiornaCmdControllo(dati);aggiornaCmdAi(dati);aggiornaSistema(dati);aggiornaProgrammi(dati);aggiornaElementi(dati);
+  const registro=$("registroAttivita");registro.replaceChildren();
+  for(const riga of (dati.registro||[]).slice().reverse())registro.append(el("div",riga));
+  if(!(dati.registro||[]).length)registro.append(el("div","Nessuna attività registrata ancora."));
+  const shot=dati.screenshot,chiave=shot?`${shot.creato_il}-${shot.byte}`:"";
+  if(shot&&chiave!==screenshotMostrato){
+    screenshotMostrato=chiave;
+    $("anteprimaShotImg").src=`/api/screenshot-anteprima?token=${encodeURIComponent(token)}&t=${Date.now()}`;
+    $("anteprimaShotTesto").textContent=`Anteprima locale ${shot.larghezza}×${shot.altezza}. Controllala: non è stata inviata.`;
     $("anteprimaShot").classList.add("aperta");
-    $("btnInviaShot").focus({preventScroll:true});
   }
-  if(!shot){ screenshotMostrato=""; $("anteprimaShot").classList.remove("aperta"); }
-  if($("cassetto").classList.contains("aperto"))
-    sostituisciCassetto(sezioneAperta, dati);
+  if(!shot){screenshotMostrato="";$("anteprimaShot").classList.remove("aperta")}
+  const agg=dati.aggiornamento||{},prog=agg.progresso||{},banner=$("bannerAggiornamento");
+  if(agg.esito){
+    $("bannerAggiornamentoTesto").textContent=(agg.esito.successo?"✅ ":"⚠️ ")+agg.esito.messaggio;
+    banner.classList.toggle("errore",!agg.esito.successo);banner.style.display="block";
+  }else banner.style.display="none";
+  $("aggiornamentoDettaglio").textContent=agg.disponibile?`Disponibile S.R.E. ${agg.versione}. ${agg.note||""} Parte solo con Aggiorna.`:(agg.errore||"Nessun aggiornamento disponibile.");
+  $("btnAggiorna").disabled=!agg.disponibile||Boolean(dati.fermato);
+  $("btnAggiorna").textContent=agg.disponibile?`Aggiorna a ${agg.versione}`:"Aggiorna";
+  $("barraAggiornamento").style.width=`${Math.max(0,Math.min(100,prog.percentuale||0))}%`;
+  $("progressoAggiornamento").textContent=prog.messaggio||"Nessun aggiornamento in corso.";
+  if(prog.fase==="riavvio"&&!riavvioAggiornamentoInviato){riavvioAggiornamentoInviato=true;setTimeout(()=>esegui("/api/riavvia").catch(()=>{}),1200)}
+  $("statoBarra").textContent=`S.R.E. ${dati.versione||"0.9.17"} · ${dati.fermato?"STOP attivo":dati.compito?"approvazione Y/N in attesa":"pronta"} · due CMD fissi`;
 }
-
-
-const RiconoscimentoVocale = window.SpeechRecognition || window.webkitSpeechRecognition;
-const riconoscimentoSupportato = true; // backend Windows nativo
-let riconoscimento = null;
-let statoVoceAscolto = false;
-let risposteVocali = true;
-let ultimaTrascrizione = "";
-let statoVoce = "Pronta. Tocca il nodo Voce o «Parla ora»: ascolto una sola frase in italiano, offline.";
-
-function normalizzaComando(testo){
-  return testo.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "")
-    .replace(/[^a-z0-9 ]/g, " ").replace(/\s+/g, " ").trim();
-}
-
-function aggiornaVoceUI(){
-  const nodo = $("nodoVoce");
-  if(nodo) nodo.classList.toggle("ascolto", statoVoceAscolto);
-  document.body.classList.toggle("sre-ascolto", statoVoceAscolto);
-  const stato = $("voceStato");
-  if(stato){
-    stato.classList.toggle("ascolto", statoVoceAscolto);
-    const titolo = stato.querySelector("b");
-    if(titolo) titolo.textContent = statoVoce;
-  }
-  const trascrizione = $("voceTrascrizione");
-  if(trascrizione)
-    trascrizione.textContent = ultimaTrascrizione || "Tocca «Parla ora» e di' un comando.";
-  const bottone = $("btnParla");
-  if(bottone){
-    bottone.disabled = statoVoceAscolto || !riconoscimentoSupportato;
-    bottone.textContent = statoVoceAscolto ? "● Sto ascoltando…" : "🎙 Parla ora";
-  }
-}
-
-function impostaStatoVoce(testo, ascolto=false){
-  statoVoce = testo;
-  statoVoceAscolto = ascolto;
-  aggiornaVoceUI();
-}
-
+async function aggiornaStato(){try{aggiorna(await chiama("/api/stato"))}catch(e){mostraErrore(e.message||"Stato S.R.E. non leggibile.")}}
+function normalizzaComando(t){return t.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[^a-z0-9 ]/g," ").replace(/\s+/g," ").trim()}
 function parla(testo){
   try{
-  if(!risposteVocali || !("speechSynthesis" in window)) return;
-  speechSynthesis.cancel();
-  const frase = new SpeechSynthesisUtterance(testo);
-  frase.lang = "it-IT";
-  frase.rate = 1;
-  const voci = speechSynthesis.getVoices();
-  const italiane = voci.filter(voce => voce.lang && voce.lang.toLowerCase().startsWith("it"));
-  const femminile = italiane.find(voce =>
-    /elsa|isabella|alice|federica|giulia|paola|female|donna/i.test(voce.name));
-  frase.voice = femminile || italiane[0] || null;
-  speechSynthesis.speak(frase);
-  }catch(_){ /* La risposta vocale non deve mai chiudere S.R.E. */ }
+    if(!("speechSynthesis" in window))return;speechSynthesis.cancel();
+    const f=new SpeechSynthesisUtterance(testo);f.lang="it-IT";
+    const it=speechSynthesis.getVoices().filter(v=>v.lang&&v.lang.toLowerCase().startsWith("it"));
+    f.voice=it.find(v=>/elsa|isabella|alice|federica|giulia|paola|female|donna/i.test(v.name))||it[0]||null;
+    speechSynthesis.speak(f);
+  }catch(_){}
 }
-
-async function gestisciComando(testoOriginale){
-  const testo = normalizzaComando(testoOriginale);
-  ultimaTrascrizione = `«${testoOriginale.trim()}»`;
-  apriSezione("voce");
-  aggiornaVoceUI();
-
-  if(/\b(stop|ferma tutto|fermati|basta)\b/.test(testo)){
-    await esegui("/api/stop");
-    impostaStatoVoce("STOP eseguito: tutte le azioni sono bloccate.");
-    parla("Stop eseguito. Tutte le azioni sono bloccate.");
-    return;
+async function gestisciComando(originale){
+  const t=normalizzaComando(originale);
+  $("voceTrascrizione").textContent=`«${originale.trim()}»`;
+  if(/\b(stop|ferma tutto|fermati|basta)\b/.test(t)){await esegui("/api/stop");parla("Stop eseguito. Tutte le azioni sono bloccate.");return}
+  if(/\b(riattiva|riprendi|riparti)\b/.test(t)){await esegui("/api/riattiva");parla("S R E riattivata.");return}
+  if(/\b(approva|conferma|si fallo|va bene)\b/.test(t)){
+    if(!datiCorrenti||!datiCorrenti.compito){parla("Non c'è nessun compito da approvare.");return}
+    await esegui("/api/approva");parla("Compito approvato.");return;
   }
-  if(/\b(riattiva|riprendi|riparti)\b/.test(testo)){
-    await esegui("/api/riattiva");
-    impostaStatoVoce("S.R.E. riattivata manualmente.");
-    parla("S R E riattivata.");
-    return;
+  if(/\b(rifiuta|annulla|no lascia stare)\b/.test(t)){
+    if(!datiCorrenti||!datiCorrenti.compito){parla("Non c'è nessun compito da rifiutare.");return}
+    await esegui("/api/rifiuta");parla("Compito rifiutato.");return;
   }
-  if(/\b(approva|conferma|si fallo|va bene)\b/.test(testo)){
-    if(!datiCorrenti || !datiCorrenti.compito){
-      impostaStatoVoce("Non c'è nessun compito da approvare.");
-      parla("Non c'è nessun compito da approvare.");
-      return;
-    }
-    await esegui("/api/approva");
-    impostaStatoVoce("Compito approvato.");
-    parla("Compito approvato e completato.");
-    return;
+  if(/attiva controllo|controllo completo/.test(t)){
+    await esegui("/api/avvia-sessione-controllo",{livello:3,minuti:15,screenshot_verifica:false,foto_schermo_sara:false});
+    parla("Controllo completo attivo per quindici minuti. Di stop per fermarlo.");return;
   }
-  if(/\b(rifiuta|annulla|no lascia stare)\b/.test(testo)){
-    if(!datiCorrenti || !datiCorrenti.compito){
-      impostaStatoVoce("Non c'è nessun compito da rifiutare.");
-      parla("Non c'è nessun compito da rifiutare.");
-      return;
-    }
-    await esegui("/api/rifiuta");
-    impostaStatoVoce("Compito rifiutato. Non ho fatto nulla.");
-    parla("Compito rifiutato.");
-    return;
+  if(/disattiva controllo|chiudi controllo/.test(t)){await esegui("/api/chiudi-sessione-controllo");parla("Sessione controllo chiusa.");return}
+  if(/invia.*screenshot|manda.*screenshot/.test(t)){await esegui("/api/invia-screenshot");parla("Screenshot inviato a Sara.");return}
+  if(/scarta.*screenshot|cancella.*screenshot/.test(t)){await esegui("/api/scarta-screenshot");parla("Screenshot scartato.");return}
+  if(/screenshot|foto.*schermo|cattura.*schermo/.test(t)){await esegui("/api/proponi-screenshot");parla("Screenshot proposto. Premi Y per catturarlo.");return}
+  if(/^apri /.test(t)&&!/cartella|documenti|file/.test(t)){
+    const chiesto=t.replace(/^apri /,"").trim();
+    const programmi=(datiCorrenti&&datiCorrenti.collegamento&&datiCorrenti.collegamento.programmi)||[];
+    const p=programmi.find(x=>normalizzaComando(x.nome)===chiesto)||programmi.find(x=>normalizzaComando(x.nome).includes(chiesto)||chiesto.includes(normalizzaComando(x.nome)));
+    if(!p){parla("Programma non consentito. Aggiungilo prima nei programmi consentiti.");return}
+    await esegui("/api/proponi-programma",{programma_id:p.id});parla(`Apertura ${p.nome} proposta. Premi Y per approvare.`);return;
   }
-  if(/attiva controllo|controllo completo/.test(testo)){
-    await esegui("/api/avvia-sessione-controllo", {livello: 3, minuti: 15, screenshot_verifica: false, foto_schermo_sara: false});
-    impostaStatoVoce("Sessione controllo completo attiva per 15 minuti, livello 3. STOP revoca subito.");
-    parla("Controllo completo attivo per quindici minuti. Di stop per fermarlo."); return;
+  if(/(controlla|stato).*(pc|computer)|pc.*stato/.test(t)){await esegui("/api/proponi-stato");parla("Controllo stato PC proposto. Premi Y per approvare.");return}
+  if(/(scegli|elenca|apri).*(cartella|documenti|file)|cartella/.test(t)){
+    parla("Scegli la cartella nella finestra di Windows.");await esegui("/api/scegli-cartella");
+    parla(datiCorrenti&&datiCorrenti.compito?"Cartella scelta. Premi Y per elencarla.":"Nessuna cartella scelta.");return;
   }
-  if(/disattiva controllo|chiudi controllo/.test(testo)){
-    await esegui("/api/chiudi-sessione-controllo");
-    impostaStatoVoce("Sessione controllo chiusa: permessi revocati.");
-    parla("Sessione controllo chiusa."); return;
-  }
-  if(/invia.*screenshot|manda.*screenshot/.test(testo)){
-    await esegui("/api/invia-screenshot");
-    impostaStatoVoce("Screenshot inviato a Sara dopo la tua seconda approvazione.");
-    parla("Screenshot inviato a Sara."); return;
-  }
-  if(/scarta.*screenshot|cancella.*screenshot/.test(testo)){
-    await esegui("/api/scarta-screenshot");
-    impostaStatoVoce("Screenshot scartato, non inviato."); parla("Screenshot scartato."); return;
-  }
-  if(/screenshot|foto.*schermo|cattura.*schermo/.test(testo)){
-    await esegui("/api/proponi-screenshot");
-    impostaStatoVoce("Screenshot proposto. Di' «approva» per catturarlo e vedere l'anteprima locale.");
-    parla("Screenshot proposto. Di approva per catturarlo."); return;
-  }
-  if(/^apri /.test(testo) && !/cartella|documenti|file/.test(testo)){
-    const nomeChiesto = testo.replace(/^apri /, "").trim();
-    const programmi = (datiCorrenti && datiCorrenti.collegamento && datiCorrenti.collegamento.programmi) || [];
-    const programma = programmi.find(p => normalizzaComando(p.nome) === nomeChiesto) ||
-                      programmi.find(p => normalizzaComando(p.nome).includes(nomeChiesto) || nomeChiesto.includes(normalizzaComando(p.nome)));
-    if(!programma){
-      impostaStatoVoce("Programma non presente nell'elenco consentito. Aggiungilo prima in Permessi.");
-      parla("Programma non consentito. Aggiungilo prima in Permessi."); return;
-    }
-    await esegui("/api/proponi-programma", {programma_id: programma.id});
-    impostaStatoVoce(`Apertura ${programma.nome} proposta. Di' «approva» per avviarlo.`);
-    parla(`Apertura ${programma.nome} proposta. Di approva.`); return;
-  }
-  if(/(controlla|stato).*(pc|computer)|pc.*stato/.test(testo)){
-    await esegui("/api/proponi-stato");
-    if(datiCorrenti && datiCorrenti.compito){
-      impostaStatoVoce("Controllo stato PC proposto. Di' «approva» oppure tocca Approva.");
-      parla("Controllo stato PC proposto. Di approva per eseguirlo.");
-    }
-    return;
-  }
-  if(/(scegli|elenca|apri).*(cartella|documenti|file)|cartella/.test(testo)){
-    impostaStatoVoce("Scegli la cartella nella finestra di Windows.");
-    parla("Scegli la cartella nella finestra di Windows.");
-    await esegui("/api/scegli-cartella");
-    if(datiCorrenti && datiCorrenti.compito){
-      impostaStatoVoce("Cartella scelta. Di' «approva» per elencarla in sola lettura.");
-      parla("Cartella scelta. Di approva per elencarla.");
-    }else{
-      impostaStatoVoce("Nessuna cartella scelta o compito non creato.");
-    }
-    return;
-  }
-  impostaStatoVoce("Non ho capito. Prova: «controlla il PC», «scegli cartella», «approva», «rifiuta», «stop» o «riattiva».");
+  $("voceTrascrizione").textContent="Non ho capito. Prova: «controlla il PC», «scegli cartella», «approva», «rifiuta», «stop» o «riattiva».";
   parla("Non ho capito. Prova controlla il PC, scegli cartella, approva, rifiuta, stop o riattiva.");
 }
-
 async function avviaAscolto(){
-  apriSezione("voce");
-  if(statoVoceAscolto) return;
-  try{ if("speechSynthesis" in window) speechSynthesis.cancel(); }catch(_){}
-  impostaStatoVoce(datiCorrenti && datiCorrenti.fermato ? "STOP attivo: preparo il microfono… dopo il bip puoi dire «riattiva»." : "Preparo il microfono… parla dopo il bip.", true);
+  if(statoVoceAscolto)return;statoVoceAscolto=true;
+  $("indicatoreAscolto").style.display="block";$("btnParla").disabled=true;$("btnParla").textContent="● Sto ascoltando…";
   try{
-    const dati = await chiama("/api/ascolta-voce", "POST", {});
-    impostaStatoVoce("Comando ricevuto.");
-    if(dati.testo) await gestisciComando(dati.testo);
-  }catch(errore){
-    impostaStatoVoce((errore.message || "Voce non disponibile.") + " S.R.E. resta aperta: riprova o scrivi il comando qui sotto.");
-  }finally{
-    statoVoceAscolto = false;
-    aggiornaVoceUI();
-  }
-  return;
-  if("speechSynthesis" in window) speechSynthesis.cancel();
-  riconoscimento = new RiconoscimentoVocale();
-  riconoscimento.lang = "it-IT";
-  riconoscimento.continuous = false;
-  riconoscimento.interimResults = true;
-  riconoscimento.maxAlternatives = 1;
-  let comandoInviato = false;
-  let erroreSegnalato = false;
-  riconoscimento.onstart = () =>
-    impostaStatoVoce("Ti ascolto… di' un comando.", true);
-  riconoscimento.onresult = evento => {
-    let parziale = "";
-    let finale = "";
-    for(let i = evento.resultIndex; i < evento.results.length; i++){
-      const risultato = evento.results[i];
-      if(risultato.isFinal) finale += risultato[0].transcript;
-      else parziale += risultato[0].transcript;
-    }
-    ultimaTrascrizione = `«${(finale || parziale).trim()}»`;
-    aggiornaVoceUI();
-    if(finale.trim() && !comandoInviato){
-      comandoInviato = true;
-      impostaStatoVoce("Comando ricevuto.");
-      gestisciComando(finale);
-    }
-  };
-  riconoscimento.onerror = evento => {
-    erroreSegnalato = true;
-    const messaggi = {
-      "not-allowed": "Permesso microfono negato. Consenti il microfono per questo sito nelle impostazioni del browser, oppure scrivi il comando qui sotto.",
-      "service-not-allowed": "Il browser ha bloccato il riconoscimento vocale. Controlla i permessi del microfono, oppure scrivi il comando qui sotto.",
-      "audio-capture": "Microfono non trovato o non disponibile. Controlla le cuffie, oppure scrivi il comando qui sotto.",
-      "no-speech": "Non ho sentito nulla. Tocca «Parla ora» e riprova vicino al microfono.",
-      "network": "Il servizio di riconoscimento del browser non risponde. Riprova o scrivi il comando qui sotto.",
-      "aborted": "Ascolto interrotto. Tocca «Parla ora» quando vuoi riprovare."
-    };
-    impostaStatoVoce(messaggi[evento.error] ||
-      "Riconoscimento non riuscito. Riprova o scrivi il comando qui sotto.");
-  };
-  riconoscimento.onend = () => {
-    if(statoVoceAscolto && !comandoInviato && !erroreSegnalato)
-      impostaStatoVoce("Ascolto finito senza comando. Tocca «Parla ora» per riprovare.");
-    else
-      aggiornaVoceUI();
-  };
-  try{ riconoscimento.start(); }
-  catch(_){
-    impostaStatoVoce("Non riesco ad aprire il microfono. Riprova o scrivi il comando qui sotto.");
-  }
+    if("speechSynthesis" in window)speechSynthesis.cancel();
+    const dati=await chiama("/api/ascolta-voce","POST",{});aggiorna(dati);
+    if(dati.testo)await gestisciComando(dati.testo);
+  }catch(e){mostraErrore((e.message||"Voce non disponibile.")+" S.R.E. resta aperta: riprova o scrivi il comando.")}
+  finally{statoVoceAscolto=false;$("indicatoreAscolto").style.display="none";$("btnParla").disabled=false;$("btnParla").textContent="Parla ora"}
 }
-
-async function esegui(percorso, corpoDati=null){
-  try{
-    const dati = await chiama(percorso, "POST", corpoDati);
-    aggiorna(dati);
-    return dati;
-  }catch(errore){
-    mostraErrore(errore.message);
-    try{ aggiorna(await chiama("/api/stato")); mostraErrore(errore.message); }catch(_){}
-    return null;
-  }
-}
-
-document.querySelectorAll("[data-apri]").forEach(elemento =>
-  elemento.addEventListener("click", () => apriSezione(elemento.dataset.apri)));
-$("btnChiudiCassetto").addEventListener("click", () => apriSezione("mappa"));
-$("btnIndietro").addEventListener("click", () => apriSezione("mappa"));
-$("nodoVoce").addEventListener("click", avviaAscolto);
-$("btnStato").addEventListener("click", () => esegui("/api/proponi-stato"));
-$("btnCartella").addEventListener("click", () => esegui("/api/scegli-cartella"));
-$("btnScreenshot").addEventListener("click", () => esegui("/api/proponi-screenshot"));
-$("btnInviaShot").addEventListener("click", () => esegui("/api/invia-screenshot"));
-$("btnScartaShot").addEventListener("click", () => esegui("/api/scarta-screenshot"));
-$("btnChiudiShot").addEventListener("click", () => $("anteprimaShot").classList.remove("aperta"));
-$("btnApprova").addEventListener("click", () => esegui("/api/approva"));
-$("btnRifiuta").addEventListener("click", () => esegui("/api/rifiuta"));
-$("btnChiudi").addEventListener("click", async () => { if(confirm("Chiudo S.R.E. sul Vapex? Potrai riaprirla dall\u2019icona desktop.")){ await esegui("/api/chiudi-istanza"); document.body.innerHTML = "<p style=\"color:#ffe9c4;font-family:sans-serif;padding:2rem\">S.R.E. chiusa. Puoi chiudere questa scheda.</p>"; }});
-$("btnStop").addEventListener("click", () => esegui("/api/stop"));
-$("btnRiattiva").addEventListener("click", () => esegui("/api/riattiva"));
-
-
-$("btnScriviComando").addEventListener("click", () => {
-  apriSezione("voce");
-  setTimeout(() => { const campo = $("comandoTesto"); if(campo) campo.focus(); }, 60);
+$("btnApprovaY").addEventListener("click",()=>esegui("/api/approva").catch(()=>{}));
+$("btnRifiutaN").addEventListener("click",()=>esegui("/api/rifiuta").catch(()=>{}));
+$("btnStop").addEventListener("click",()=>esegui("/api/stop").catch(()=>{}));
+$("btnRiattiva").addEventListener("click",()=>esegui("/api/riattiva").catch(()=>{}));
+$("btnStart").addEventListener("click",()=>window.scrollTo({top:0,behavior:"smooth"}));
+$("btnStato").addEventListener("click",()=>esegui("/api/proponi-stato").catch(()=>{}));
+$("btnCartella").addEventListener("click",()=>esegui("/api/scegli-cartella").catch(()=>{}));
+$("btnScreenshot").addEventListener("click",()=>esegui("/api/proponi-screenshot").catch(()=>{}));
+$("btnInviaShot").addEventListener("click",()=>esegui("/api/invia-screenshot").catch(()=>{}));
+$("btnScartaShot").addEventListener("click",()=>esegui("/api/scarta-screenshot").catch(()=>{}));
+$("btnChiudiAnteprima").addEventListener("click",()=>$("anteprimaShot").classList.remove("aperta"));
+$("btnParla").addEventListener("click",()=>avviaAscolto().catch(()=>{}));
+$("btnScriviComando").addEventListener("click",()=>{const t=$("comandoTesto").value.trim();if(t)gestisciComando(t).catch(e=>mostraErrore(e.message))});
+$("comandoTesto").addEventListener("keydown",e=>{if(e.key==="Enter")$("btnScriviComando").click()});
+document.addEventListener("keydown",e=>{
+  const attivo=document.activeElement,scrivendo=attivo&&["INPUT","TEXTAREA","SELECT"].includes(attivo.tagName);
+  if(scrivendo||e.ctrlKey||e.altKey||e.metaKey||!datiCorrenti||!datiCorrenti.compito)return;
+  const tasto=e.key.toLowerCase();
+  if(tasto==="y"&&!$("btnApprovaY").disabled){e.preventDefault();esegui("/api/approva").catch(()=>{})}
+  else if(tasto==="n"&&!$("btnRifiutaN").disabled){e.preventDefault();esegui("/api/rifiuta").catch(()=>{})}
 });
-(function orologioHud(){
-  const aggiornaOra = () => {
-    const ora = $("orologio");
-    if(ora) ora.textContent = new Date().toLocaleTimeString("it-IT", {hour12:false});
+$("checkFotoSchermo").addEventListener("change",e=>{fotoSchermoScelta=e.target.checked});
+document.querySelectorAll("[data-livello]").forEach(b=>b.addEventListener("click",()=>{
+  const livello=Number(b.dataset.livello),foto=livello===3&&fotoSchermoScelta;
+  esegui("/api/avvia-sessione-controllo",{livello,minuti:Number($("durataControllo").value),screenshot_verifica:foto,foto_schermo_sara:foto}).catch(()=>{});
+}));
+$("btnChiudiSessione").addEventListener("click",()=>esegui("/api/chiudi-sessione-controllo").catch(()=>{}));
+$("btnAnnullaFile").addEventListener("click",()=>esegui("/api/annulla-operazione-file").catch(()=>{}));
+$("checkAiutanteLocale").addEventListener("change",e=>esegui("/api/imposta-aiutante-locale",{acceso:e.target.checked}).catch(()=>{}));
+$("checkDialogoAiutante").addEventListener("change",e=>esegui("/api/imposta-dialogo-aiutante",{mostra:e.target.checked}).catch(()=>{}));
+$("modelloProfondoAiutante").addEventListener("input",e=>{e.target.dataset.modificato="1"});
+$("btnSalvaProfondo").addEventListener("click",async()=>{try{await esegui("/api/imposta-modello-profondo",{modello:$("modelloProfondoAiutante").value.trim()});delete $("modelloProfondoAiutante").dataset.modificato}catch(_){}});
+for(const id of ["ponteUrl","ponteToken"])$(id).addEventListener("input",e=>{e.target.dataset.modificato="1"});
+$("btnSalvaPonte").addEventListener("click",async()=>{try{await esegui("/api/imposta-ponte",{ponte_url:$("ponteUrl").value.trim(),ponte_token:$("ponteToken").value.trim()});$("ponteToken").value="";delete $("ponteUrl").dataset.modificato;delete $("ponteToken").dataset.modificato}catch(_){}});
+$("btnProvaPonte").addEventListener("click",()=>esegui("/api/prova-ponte").catch(()=>{}));
+$("btnGeneraCodice").addEventListener("click",()=>esegui("/api/genera-codice").catch(()=>{}));
+$("btnAutorizzaCartella").addEventListener("click",()=>esegui("/api/autorizza-cartella").catch(()=>{}));
+$("btnAggiungiProgramma").addEventListener("click",()=>esegui("/api/aggiungi-programma").catch(()=>{}));
+document.querySelectorAll("[data-tasto]").forEach(b=>b.addEventListener("click",()=>esegui("/api/imposta-tasto-globale",{combinazione:b.dataset.tasto}).catch(()=>{})));
+$("btnTastoPersonalizzato").addEventListener("click",()=>{
+  $("tastoDettaglio").textContent="Premi ora la combinazione desiderata, per esempio Ctrl+Alt+S.";
+  const ascolta=e=>{
+    e.preventDefault();const tasto=e.key===" "?"spazio":e.key.toLowerCase();
+    if(["control","alt","shift","meta"].includes(tasto))return;
+    document.removeEventListener("keydown",ascolta,true);
+    const parti=[];if(e.ctrlKey)parti.push("ctrl");if(e.altKey)parti.push("alt");if(e.shiftKey)parti.push("shift");parti.push(tasto);
+    esegui("/api/imposta-tasto-globale",{combinazione:parti.join("+")}).catch(()=>{});
   };
-  aggiornaOra(); setInterval(aggiornaOra, 1000);
-  const onda = $("ondaBarre");
-  if(onda) for(let i = 0; i < 34; i++){
-    const barra = document.createElement("i");
-    barra.style.height = (18 + Math.round(Math.abs(Math.sin(i * .62)) * 82)) + "%";
-    barra.style.animationDelay = (-i * .07) + "s";
-    onda.append(barra);
+  document.addEventListener("keydown",ascolta,true);
+});
+$("btnControllaAggiornamenti").addEventListener("click",()=>esegui("/api/controlla-aggiornamenti").catch(()=>{}));
+$("btnAggiorna").addEventListener("click",()=>esegui("/api/aggiorna").catch(()=>{}));
+$("btnRollback").addEventListener("click",()=>esegui("/api/rollback").catch(()=>{}));
+$("btnChiudiEsito").addEventListener("click",()=>esegui("/api/chiudi-esito-aggiornamento").catch(()=>{}));
+function aggiornaOrologio(){
+  $("orologio").textContent=new Date().toLocaleTimeString("it-IT",{hour:"2-digit",minute:"2-digit"});
+  if(secondiSessione>0&&datiCorrenti&&datiCorrenti.controllo&&datiCorrenti.controllo.attiva){
+    const restanti=Math.max(0,secondiSessione-Math.floor((Date.now()-ultimoPoll)/1000));
+    $("livelloDettaglio").textContent=`${formattaTimer(restanti)} restanti · foto schermo ${datiCorrenti.controllo.foto_schermo_sara?"autorizzate via Ponte":"no"}.`;
   }
-})();
-try{ if("speechSynthesis" in window) speechSynthesis.getVoices(); }catch(_){}
-$("btnChiudiBannerAggiornamento").addEventListener("click",
-  () => esegui("/api/chiudi-esito-aggiornamento"));
-chiama("/api/stato").then(aggiorna).catch(errore => mostraErrore(errore.message));
-// Polling stato: ogni secondo durante l'aggiornamento, così barra e
-// percentuale si muovono davvero; altrimenti ogni 5 secondi.
-(function pianificaPoll(){
-  const prog = datiCorrenti && datiCorrenti.aggiornamento
-    ? datiCorrenti.aggiornamento.progresso : null;
-  const inCorso = prog && !["nessuna","errore"].includes(prog.fase);
-  setTimeout(() => {
-    chiama("/api/stato").then(aggiorna).catch(()=>{}).finally(pianificaPoll);
-  }, 1000);
-})();
-</script>
-
-<script>
-/* ===== 0.9.3 Scena cinematografica (solo grafica) =====
-   Globo olografico ambrato rotante in 3D, anelli orbitali veloci su
-   assi diversi con satelliti, particelle e flussi dati ciano, raggi,
-   onda vocale. Movimento continuo e ben visibile appena aperta,
-   nessun blocco da movimento ridotto. Pausa quando la finestra e
-   nascosta/minimizzata (visibilitychange) per non consumare la GPU. */
-(function scenaFilm(){
-  const tela = document.getElementById("scenaFilm");
-  if(!tela || !tela.getContext) return;
-  const ctx = tela.getContext("2d");
-  let W = 0, H = 0, t = 0, ultimo = 0, attivo = true;
-  let mouseX = 0, mouseY = 0, paraX = 0, paraY = 0, energiaMouse = 0; const scia = [];
-  const stelle = Array.from({length:170}, () => ({
-    x: Math.random(), y: Math.random(),
-    r: .4 + Math.random()*1.5, f: Math.random()*6.28}));
-  const flussi = Array.from({length:46}, () => ({
-    x: Math.random(), y: Math.random(),
-    v: .05 + Math.random()*.16, l: 26 + Math.random()*90}));
-  const particelle = Array.from({length:60}, () => ({
-    a: Math.random()*6.28, d: .55 + Math.random()*.75,
-    s: .25 + Math.random()*.8, r: 1 + Math.random()*2.4}));
-  function misura(){
-    const r = tela.getBoundingClientRect();
-    const scala = Math.min(window.devicePixelRatio || 1, 1.5);
-    W = Math.max(320, Math.round(r.width * scala));
-    H = Math.max(180, Math.round(r.height * scala));
-    if(tela.width !== W || tela.height !== H){ tela.width = W; tela.height = H; }
-  }
-  addEventListener("resize", misura); misura();
-  document.addEventListener("mousemove", e => {
-    mouseX = (e.clientX / Math.max(innerWidth,1) - .5) * 2;
-    mouseY = (e.clientY / Math.max(innerHeight,1) - .5) * 2;
-    energiaMouse = Math.min(1, energiaMouse + .22);
-    const r = tela.getBoundingClientRect();
-    scia.push({x:(e.clientX-r.left)/Math.max(r.width,1), y:(e.clientY-r.top)/Math.max(r.height,1), vita:1});
-    if(scia.length > 42) scia.shift();
-    document.documentElement.style.setProperty("--mx", mouseX.toFixed(3));
-    document.documentElement.style.setProperty("--my", mouseY.toFixed(3));
-  });
-  document.addEventListener("visibilitychange", () => {
-    attivo = !document.hidden;
-    if(attivo){ ultimo = 0; requestAnimationFrame(disegna); }
-  });
-  function disegna(ora){
-    if(!attivo) return;
-    if(!ultimo) ultimo = ora;
-    const dt = Math.min((ora - ultimo) / 1000, .05); ultimo = ora;
-    t += dt;
-    paraX += (mouseX - paraX) * .085; energiaMouse *= .985;
-    paraY += (mouseY - paraY) * .085;
-    ctx.clearRect(0, 0, W, H);
-    const cx = W * .44 + paraX * W * .030;
-    const cy = H * .335 + paraY * H * .040;
-    const R = Math.min(W, H) * .185 * (1 + energiaMouse * .10);
-    // Stelle scintillanti con parallasse
-    for(const s of stelle){
-      ctx.globalAlpha = .3 + .7 * Math.abs(Math.sin(t*2.2 + s.f));
-      ctx.fillStyle = "#cfeeff";
-      ctx.beginPath();
-      ctx.arc(s.x*W - paraX*10*s.r, s.y*H - paraY*8*s.r, s.r, 0, 6.283);
-      ctx.fill();
-    }
-    ctx.globalAlpha = 1;
-    // Flussi di dati ciano che scorrono
-    ctx.lineWidth = Math.max(1, W/1400);
-    for(const f of flussi){
-      f.y += f.v * dt; if(f.y > 1.08){ f.y = -.08; f.x = Math.random(); }
-      const x = f.x * W, y = f.y * H;
-      const grad = ctx.createLinearGradient(x, y - f.l, x, y);
-      grad.addColorStop(0, "rgba(87,230,255,0)");
-      grad.addColorStop(1, "rgba(87,230,255,.55)");
-      ctx.strokeStyle = grad;
-      ctx.beginPath(); ctx.moveTo(x, y - f.l); ctx.lineTo(x, y); ctx.stroke();
-      ctx.fillStyle = "rgba(170,245,255,.9)";
-      ctx.beginPath(); ctx.arc(x, y, 1.6, 0, 6.283); ctx.fill();
-    }
-    // Alone del nucleo
-    let g = ctx.createRadialGradient(cx, cy, 0, cx, cy, R*2.5);
-    g.addColorStop(0, "rgba(255,220,150,.85)");
-    g.addColorStop(.28, "rgba(255,170,60,.42)");
-    g.addColorStop(.62, "rgba(255,120,25,.14)");
-    g.addColorStop(1, "rgba(255,110,0,0)");
-    ctx.fillStyle = g;
-    ctx.beginPath(); ctx.arc(cx, cy, R*2.5, 0, 6.283); ctx.fill();
-    // Globo olografico: meridiani e paralleli ruotanti in 3D
-    ctx.save();
-    ctx.shadowColor = "#ff9500"; ctx.shadowBlur = 14;
-    const rot = t * .85;
-    for(let i = 0; i < 9; i++){
-      const fase = rot + i * Math.PI / 9;
-      const larghezza = Math.abs(Math.cos(fase)) * R;
-      ctx.strokeStyle = `rgba(255,${165 + (i%3)*25},60,${.34 + .5*Math.abs(Math.sin(fase))})`;
-      ctx.lineWidth = Math.max(1, W/1100);
-      ctx.beginPath();
-      ctx.ellipse(cx, cy, Math.max(larghezza, 1), R, 0, 0, 6.283);
-      ctx.stroke();
-    }
-    for(let i = -3; i <= 3; i++){
-      const yy = cy + i * R / 3.6;
-      const rr = R * Math.sqrt(Math.max(0, 1 - (i/3.6)*(i/3.6)));
-      ctx.strokeStyle = "rgba(255,190,90,.42)";
-      ctx.beginPath();
-      ctx.ellipse(cx, yy, rr, rr * .20, 0, 0, 6.283);
-      ctx.stroke();
-    }
-    // Nucleo pulsante
-    const puls = R * (.30 + .035 * Math.sin(t*3.4));
-    g = ctx.createRadialGradient(cx, cy, 0, cx, cy, puls*2.1);
-    g.addColorStop(0, "rgba(255,250,232,1)");
-    g.addColorStop(.35, "rgba(255,205,105,.95)");
-    g.addColorStop(1, "rgba(255,130,25,0)");
-    ctx.fillStyle = g;
-    ctx.beginPath(); ctx.arc(cx, cy, puls*2.1, 0, 6.283); ctx.fill();
-    ctx.restore();
-    // Anelli orbitali veloci su assi diversi + satelliti luminosi
-    const anelli = [
-      {r:1.42, incl:.34, rot:-.30, vel:1.15, col:"255,180,70"},
-      {r:1.72, incl:.46, rot:.22,  vel:-.85, col:"87,230,255"},
-      {r:2.05, incl:.26, rot:-.55, vel:.62,  col:"255,150,50"},
-      {r:2.42, incl:.55, rot:.48,  vel:-.48, col:"120,220,255"}];
-    for(const a of anelli){
-      ctx.save(); ctx.translate(cx, cy); ctx.rotate(a.rot + Math.sin(t*.6)*.05);
-      ctx.shadowColor = `rgba(${a.col},.9)`; ctx.shadowBlur = 12;
-      ctx.strokeStyle = `rgba(${a.col},.72)`;
-      ctx.lineWidth = Math.max(1.2, W/900);
-      const inizio = t * a.vel;
-      ctx.beginPath();
-      ctx.ellipse(0, 0, R*a.r, R*a.r*a.incl, 0, inizio, inizio + 4.7);
-      ctx.stroke();
-      ctx.strokeStyle = `rgba(${a.col},.28)`;
-      ctx.beginPath();
-      ctx.ellipse(0, 0, R*a.r, R*a.r*a.incl, 0, 0, 6.283);
-      ctx.stroke();
-      for(let s = 0; s < 3; s++){
-        const ang = inizio + s * 2.09;
-        const sx = Math.cos(ang) * R * a.r;
-        const sy = Math.sin(ang) * R * a.r * a.incl;
-        ctx.fillStyle = `rgba(${a.col},1)`;
-        ctx.beginPath(); ctx.arc(sx, sy, Math.max(2.2, W/520), 0, 6.283); ctx.fill();
-      }
-      ctx.restore();
-    }
-    // Particelle collegate al nucleo
-    ctx.shadowBlur = 0;
-    for(const p of particelle){
-      const ang = p.a + t * p.s;
-      const px = cx + Math.cos(ang) * R * p.d * 1.55;
-      const py = cy + Math.sin(ang) * R * p.d * .82;
-      ctx.strokeStyle = "rgba(255,170,70,.13)";
-      ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(px, py); ctx.stroke();
-      ctx.fillStyle = "rgba(255,205,125,.95)";
-      ctx.shadowColor = "#ff9500"; ctx.shadowBlur = 10;
-      ctx.beginPath(); ctx.arc(px, py, p.r, 0, 6.283); ctx.fill();
-      ctx.shadowBlur = 0;
-    }
-    // Raggi di luce rotanti
-    for(let i = 0; i < 3; i++){
-      const ang = t * .5 + i * 2.09;
-      const grad = ctx.createLinearGradient(cx, cy,
-        cx + Math.cos(ang)*R*3.1, cy + Math.sin(ang)*R*1.7);
-      grad.addColorStop(0, "rgba(255,190,90,.30)");
-      grad.addColorStop(1, "rgba(255,190,90,0)");
-      ctx.strokeStyle = grad; ctx.lineWidth = Math.max(2, W/620);
-      ctx.beginPath(); ctx.moveTo(cx, cy);
-      ctx.lineTo(cx + Math.cos(ang)*R*3.1, cy + Math.sin(ang)*R*1.7);
-      ctx.stroke();
-    }
-
-    // Lettera S luminosa nel nucleo, come anteprima approvata.
-    ctx.save();
-    ctx.font = `900 ${Math.round(R*.92)}px "Segoe UI", sans-serif`;
-    ctx.textAlign = "center"; ctx.textBaseline = "middle";
-    ctx.shadowColor = "#ffb84d"; ctx.shadowBlur = 34 + energiaMouse * 30;
-    ctx.fillStyle = "rgba(255,246,222,.96)";
-    ctx.fillText("S", cx, cy + R*.03);
-    ctx.restore();
-    // Scia luminosa del cursore.
-    for(let i = 1; i < scia.length; i++){
-      const a = scia[i-1], b = scia[i];
-      b.vita *= .94;
-      ctx.strokeStyle = `rgba(87,230,255,${.5*b.vita})`;
-      ctx.lineWidth = Math.max(1, W/700) * b.vita;
-      ctx.shadowColor = "#57e6ff"; ctx.shadowBlur = 12;
-      ctx.beginPath(); ctx.moveTo(a.x*W, a.y*H); ctx.lineTo(b.x*W, b.y*H); ctx.stroke();
-    }
-    ctx.shadowBlur = 0;
-    while(scia.length && scia[0].vita < .04) scia.shift();
-    // Onda vocale viva sotto il nucleo (piu ampia in ascolto)
-    const inAscolto = document.body.classList.contains("sre-ascolto");
-    const ampiezza = inAscolto ? R*.20 : R*.085;
-    ctx.strokeStyle = inAscolto ? "rgba(140,255,190,.95)" : "rgba(255,200,110,.85)";
-    ctx.lineWidth = Math.max(1.6, W/820);
-    ctx.shadowColor = inAscolto ? "#37e08b" : "#ff9500"; ctx.shadowBlur = 13;
-    ctx.beginPath();
-    for(let i = 0; i <= 90; i++){
-      const px = cx - R*1.25 + i * (R*2.5/90);
-      const py = cy + R*1.62 +
-        Math.sin(i*.52 + t*8.5) * ampiezza * Math.sin(i/90*Math.PI);
-      if(i) ctx.lineTo(px, py); else ctx.moveTo(px, py);
-    }
-    ctx.stroke(); ctx.shadowBlur = 0;
-    requestAnimationFrame(disegna);
-  }
-  requestAnimationFrame(disegna);
-})();
+}
+aggiornaOrologio();setInterval(aggiornaOrologio,1000);aggiornaStato();setInterval(aggiornaStato,2000);
 </script>
 </body>
 </html>
