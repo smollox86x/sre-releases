@@ -74,7 +74,7 @@ dl.sistema{margin:0}dl.sistema div{display:grid;grid-template-columns:180px 1fr;
 </head>
 <body>
 <main class="finestra" aria-label="S.R.E. Windows 98">
-  <div class="barra-titolo"><span aria-hidden="true">▣</span><span class="titolo">S.R.E. — Sara Radiance Entity</span><span class="versione">v<span id="versione">0.9.21</span></span><span class="pulsanti-finestra" aria-hidden="true"><span>_</span><span>□</span><span>×</span></span></div>
+  <div class="barra-titolo"><span aria-hidden="true">▣</span><span class="titolo">S.R.E. — Sara Radiance Entity</span><span class="versione">v<span id="versione">0.9.22</span></span><span class="pulsanti-finestra" aria-hidden="true"><span>_</span><span>□</span><span>×</span></span></div>
   <nav class="menu" aria-label="Menu S.R.E."><span>File</span><span>Controllo</span><span>IA locali</span><span>Permessi</span><span>?</span></nav>
   <div class="contenuto">
     <div class="intestazione">
@@ -176,7 +176,7 @@ dl.sistema{margin:0}dl.sistema div{display:grid;grid-template-columns:180px 1fr;
     <details><summary>Registro attività</summary><div class="interno"><div class="registro" id="registroAttivita" role="log" aria-label="Registro attività"></div></div></details>
   </div>
 </main>
-<footer class="barra-start"><button type="button" class="start" id="btnStart">▣ Start</button><div class="stato-barra" id="statoBarra">S.R.E. 0.9.21 · Windows 98 · due CMD fissi</div><button type="button" id="btnRiattiva" disabled>Riattiva</button><button type="button" id="btnStop" aria-label="STOP: ferma tutto subito">■ STOP</button><div class="orologio" id="orologio">--:--</div></footer>
+<footer class="barra-start"><button type="button" class="start" id="btnStart">▣ Start</button><div class="stato-barra" id="statoBarra">S.R.E. 0.9.22 · Windows 98 · due CMD fissi</div><button type="button" id="btnRiattiva" disabled>Riattiva</button><button type="button" id="btnStop" aria-label="STOP: ferma tutto subito">■ STOP</button><div class="orologio" id="orologio">--:--</div></footer>
 <script>
 "use strict";
 const token=new URLSearchParams(location.search).get("token")||"";
@@ -213,7 +213,7 @@ function rischioCompito(c){
   return"esegue solo l’azione descritta sopra; se non la riconosci, premi N.";
 }
 function aggiornaCmdControllo(dati){
-  const righe=["C:\\S.R.E.> CMD Controllo — azioni, errori e approvazioni",`Versione ${dati.versione||"0.9.21"} · ${dati.fermato?"STOP ATTIVO":"pronta"}`,""];
+  const righe=["C:\\S.R.E.> CMD Controllo — azioni, errori e approvazioni",`Versione ${dati.versione||"0.9.22"} · ${dati.fermato?"STOP ATTIVO":"pronta"}`,""];
   for(const riga of (dati.registro||[]).slice(-45)){
     const classe=/errore|non riuscito|fermato|STOP/i.test(riga)?"rosso":/approv|completato|attiv/i.test(riga)?"bianco":"";
     righe.push({testo:riga,classe});
@@ -285,7 +285,7 @@ function aggiornaElementi(dati){
 function formattaTimer(secondi){return `${String(Math.floor(secondi/60)).padStart(2,"0")}:${String(secondi%60).padStart(2,"0")}`}
 function aggiorna(dati){
   datiCorrenti=dati;ultimoPoll=Date.now();mostraErrore("");
-  $("versione").textContent=dati.versione||"0.9.21";
+  $("versione").textContent=dati.versione||"0.9.22";
   $("statoGenerale").classList.toggle("fermata",Boolean(dati.fermato));
   $("statoTesto").textContent=dati.fermato?"Fermata con STOP":"Pronta · locale e privata";
   $("statoDettaglio").textContent=dati.compito?"Un’approvazione aspetta Y oppure N nel CMD Controllo.":(dati.fermato?"Premi Riattiva quando vuoi ripartire.":"Nessuna azione in attesa.");
@@ -370,7 +370,7 @@ function aggiorna(dati){
   $("barraAggiornamento").style.width=`${Math.max(0,Math.min(100,prog.percentuale||0))}%`;
   $("progressoAggiornamento").textContent=prog.messaggio||"Nessun aggiornamento in corso.";
   if(prog.fase==="riavvio"&&!riavvioAggiornamentoInviato){riavvioAggiornamentoInviato=true;setTimeout(()=>esegui("/api/riavvia").catch(()=>{}),1200)}
-  $("statoBarra").textContent=`S.R.E. ${dati.versione||"0.9.21"} · ${dati.fermato?"STOP attivo":dati.compito?"approvazione Y/N in attesa":"pronta"} · due CMD fissi`;
+  $("statoBarra").textContent=`S.R.E. ${dati.versione||"0.9.22"} · ${dati.fermato?"STOP attivo":dati.compito?"approvazione Y/N in attesa":"pronta"} · due CMD fissi`;
 }
 async function aggiornaStato(){try{aggiorna(await chiama("/api/stato"))}catch(e){mostraErrore(e.message||"Stato S.R.E. non leggibile.")}}
 function normalizzaComando(t){return t.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[^a-z0-9 ]/g," ").replace(/\s+/g," ").trim()}
@@ -416,7 +416,7 @@ async function gestisciComando(originale){
     parla("Scegli la cartella nella finestra di Windows.");await esegui("/api/scegli-cartella");
     parla(datiCorrenti&&datiCorrenti.compito?"Cartella scelta. Premi Y per elencarla.":"Nessuna cartella scelta.");return;
   }
-  const r=await esegui("/api/parla-aiutante",{testo:originale});parla(r.risposta||"");return;
+  const r=await esegui("/api/parla-aiutante",{testo:originale});esegui("/api/parla-kokoro",{testo:r.risposta||""}).catch(()=>parla(r.risposta||""));return;
   $("voceTrascrizione").textContent="Non ho capito. Prova: «controlla il PC», «scegli cartella», «approva», «rifiuta», «stop» o «riattiva».";
   parla("Non ho capito. Prova controlla il PC, scegli cartella, approva, rifiuta, stop o riattiva.");
 }
